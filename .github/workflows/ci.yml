@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# These passwords exist only inside the temporary CI database.
+env:
+  POSTGRES_PASSWORD: ci-only-admin
+  DATABASE_URL: postgresql+psycopg://enterprise_user:ci-only-admin@localhost:5432/enterprise_db
+  AGENT_DB_PASSWORD: ci-only-agent
+  AGENT_DATABASE_URL: postgresql+psycopg://enterprise_agent:ci-only-agent@localhost:5432/enterprise_db
+  RESEARCH_DATABASE_URL: postgresql+psycopg://enterprise_research:ci-only-research@localhost:5432/enterprise_db
+  INGEST_DATABASE_URL: postgresql+psycopg://enterprise_ingest:ci-only-ingest@localhost:5432/enterprise_db
+  MEMORY_DATABASE_URL: postgresql+psycopg://memory_user:ci-only-memory@localhost:5432/enterprise_memory
+  JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: enterprise_user
+          POSTGRES_PASSWORD: ci-only-admin
+          POSTGRES_DB: enterprise_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U enterprise_user -d enterprise_db"
+          --health-interval 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install
+        run: >-
+          pip install
+          --extra-index-url https://download.pytorch.org/whl/cpu
+          -r requirements-dev.txt -c constraints.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Create the database with sample data
+        run: |
+          python -m database.setup
+          python -m database.sample_data
+          python -m database.generate_enterprise_data
+          python -m rag.ingestion
+          python -m ml.churn_model
+
+      - name: Test without a language model
+        run: pytest -m "not llm"
+
+      - name: Evaluate document search
+        run: python -m evaluation.run_evaluation --retrieval
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target backend -t assistant-backend .
+      - run: docker build --target frontend -t assistant-frontend .

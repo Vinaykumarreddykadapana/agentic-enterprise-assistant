@@ -100,6 +100,7 @@ def test_research_write_blocked():
         )
 
 
+@pytest.mark.llm
 def test_rag_answer():
 
     result = answer_question(

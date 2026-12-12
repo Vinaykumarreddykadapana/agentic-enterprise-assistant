@@ -1,0 +1,3 @@
+[lint]
+# Errors, undefined or unused names, and common bug patterns.
+select = ["E9", "F", "B"]

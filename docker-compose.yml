@@ -26,5 +26,75 @@ services:
       timeout: 5s
       retries: 5
 
+  # The application: docker compose --profile app up -d
+
+  backend:
+    profiles: [app]
+
+    build:
+      context: .
+      target: backend
+
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    # The administrator and ingestion URLs are left out on purpose.
+
+    environment:
+      DATABASE_HOST: postgres
+      AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:-}
+      RESEARCH_DATABASE_URL: ${RESEARCH_DATABASE_URL:-}
+      MEMORY_DATABASE_URL: ${MEMORY_DATABASE_URL:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_BASE_URL: ${DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_DEPLOYMENT: ${AZURE_OPENAI_DEPLOYMENT:-}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-}
+      DATABRICKS_HOST: ${DATABRICKS_HOST:-}
+      DATABRICKS_TOKEN: ${DATABRICKS_TOKEN:-}
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    volumes:
+      - ./reports:/app/reports
+
+    networks: [default, web]
+
+  frontend:
+    profiles: [app]
+
+    build:
+      context: .
+      target: frontend
+
+    restart: unless-stopped
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    environment:
+      API_URL: http://backend:8000
+
+    ports:
+      - "127.0.0.1:8501:8501"
+
+    # The interface cannot reach the database.
+
+    networks: [web]
+
+networks:
+  web:
+
 volumes:
   postgres_data:

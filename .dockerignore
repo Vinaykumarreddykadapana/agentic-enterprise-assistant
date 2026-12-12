@@ -1,0 +1,18 @@
+# Only copy what the Dockerfile needs. Secrets and data stay out.
+*
+!requirements*.txt
+!constraints.txt
+!config
+!agents
+!database
+!memory
+!mcp_server
+!ml
+ml/artifacts
+!rag
+!tools
+!workflows
+!backend
+!frontend
+**/__pycache__
+**/.env*

@@ -1,6 +1,9 @@
+import pytest
+
 from config.llm import get_llm
 
 
+@pytest.mark.llm
 def test_llm_connection():
 
     llm = get_llm()

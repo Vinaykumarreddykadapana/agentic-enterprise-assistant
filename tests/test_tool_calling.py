@@ -1,3 +1,5 @@
+import pytest
+
 from langchain_core.tools import tool
 from config.llm import get_llm
 
@@ -21,6 +23,7 @@ def calculate_churn_rate(
     )
 
 
+@pytest.mark.llm
 def test_tool_calling():
 
     llm = get_llm()
