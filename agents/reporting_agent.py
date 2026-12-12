@@ -93,6 +93,11 @@ RULES:
 
 5. Clearly label synthetic sales and support data.
 
+   Evidence of type churn_risk or sentiment is a model
+   prediction. Say "predicted" and never present it as a
+   certain outcome. Do not list individual probabilities
+   unless the request asks for customers.
+
    Use only evidence directly relevant to the request.
    Do not add recommendations about unrelated policies.
 

@@ -7,6 +7,7 @@ checks it. The command line and the API both use this module.
 
 import contextlib
 import logging
+import time
 
 from functools import lru_cache
 from uuid import uuid4
@@ -40,6 +41,8 @@ from workflows.graph import build_graph
 logger = logging.getLogger(__name__)
 
 RECURSION_LIMIT = 60
+
+LOCK_WAIT_SECONDS = 5
 
 
 @lru_cache(maxsize=1)
@@ -121,13 +124,21 @@ def thread_lock(thread_id):
 
     with get_pool().connection() as connection:
 
-        if not connection.execute(
+        # A run's result is visible just before its lock is
+        # released, so allow a short wait.
+
+        deadline = time.monotonic() + LOCK_WAIT_SECONDS
+
+        while not connection.execute(
             "SELECT pg_try_advisory_lock("
             "hashtextextended(%s, 0)) AS locked",
             (str(thread_id),)
         ).fetchone()["locked"]:
 
-            raise ConflictError("This conversation is busy")
+            if time.monotonic() > deadline:
+                raise ConflictError("This conversation is busy")
+
+            time.sleep(0.05)
 
         try:
 

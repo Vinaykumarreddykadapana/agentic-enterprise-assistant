@@ -49,9 +49,13 @@ RETRY_DELAY_SECONDS = 0.5
 FORWARDED_ENVIRONMENT = (
     "AGENT_DATABASE_URL",
     "RESEARCH_DATABASE_URL",
+    "DATABASE_HOST",
     "MCP_TRANSPORT",
     "MCP_MAX_ROWS",
     "MCP_ALLOWED_DOCUMENTS",
+    "DATABRICKS_HOST",
+    "DATABRICKS_TOKEN",
+    "SENTIMENT_ENDPOINT",
     "HF_HOME",
     "HF_HUB_OFFLINE",
     "HF_TOKEN",
@@ -517,3 +521,22 @@ def get_document(document_id: int) -> dict:
         "get_document",
         {"document_id": document_id}
     )
+
+
+def summarize_churn_risk(limit: int = 10) -> dict:
+
+    return connection.call(
+        "summarize_churn_risk", {"limit": limit}
+    )
+
+
+def get_churn_risk(customer_id: str) -> dict:
+
+    return connection.call(
+        "get_churn_risk", {"customer_id": customer_id}
+    )
+
+
+def predict_sentiment(text: str) -> dict:
+
+    return connection.call("predict_sentiment", {"text": text})

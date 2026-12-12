@@ -100,3 +100,67 @@ class DocumentMatch(DocumentChunk):
 class DocumentMatches(BaseModel):
 
     documents: list[DocumentMatch]
+
+
+class Provenance(BaseModel):
+
+    model_version: str
+
+    source: str
+
+    predicted_at: str
+
+
+class ContractCount(BaseModel):
+
+    contract: str
+
+    customers: int
+
+
+class CustomerProbability(BaseModel):
+
+    customer_id: str
+
+    contract: str
+
+    churn_probability: float
+
+
+class ChurnRiskSummary(Provenance):
+
+    current_customers: int
+
+    high_risk_customers: int
+
+    medium_risk_customers: int
+
+    low_risk_customers: int
+
+    high_risk_threshold: float
+
+    medium_risk_threshold: float
+
+    high_risk_by_contract: list[ContractCount]
+
+    highest_risk: list[CustomerProbability]
+
+
+class CustomerRisk(Provenance):
+
+    customer_id: str
+
+    churn_probability: float
+
+    risk_level: str
+
+
+class Sentiment(BaseModel):
+
+    sentiment: str
+
+    confidence: float
+
+    source: str
+
+    model: str

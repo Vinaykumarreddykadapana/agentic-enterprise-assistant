@@ -28,7 +28,6 @@ httpx
 pytest
 pytest-asyncio
 
-
 sentence-transformers
 langchain-text-splitters
 pypdf
@@ -37,9 +36,10 @@ sqlglot
 matplotlib
 reportlab
 
-langgraph
 langgraph-checkpoint
 langsmith
 tenacity
 langgraph-checkpoint-postgres
 psycopg-pool
+pyjwt
+joblib

@@ -35,3 +35,6 @@ reports/charts/*.png
 
 # Workflow execution logs
 logs/execution_*.json
+
+# Trained models
+ml/artifacts/

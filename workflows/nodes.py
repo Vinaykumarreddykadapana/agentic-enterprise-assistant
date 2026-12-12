@@ -478,8 +478,12 @@ def analytics_node(state: EnterpriseState):
 
         analysis_type = task["analysis_type"]
 
-        result = AnalyticsAgent().run(
-            analysis_type
+        result = (
+            AnalyticsAgent().run(
+                analysis_type, question=state["question"]
+            )
+            if analysis_type == "sentiment"
+            else AnalyticsAgent().run(analysis_type)
         )
 
         charts = []

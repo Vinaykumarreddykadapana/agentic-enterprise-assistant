@@ -338,6 +338,38 @@ def test_concurrent_approvals_export_once(people, workflow):
     assert audit_outcomes(run["request_id"]).count("completed") == 1
 
 
+def test_thread_lock(monkeypatch):
+
+    thread_id = str(uuid4())
+
+    waited = []
+
+    def wait_for_lock():
+
+        with runner.thread_lock(thread_id):
+            waited.append("acquired")
+
+    with runner.thread_lock(thread_id):
+
+        waiting = threading.Thread(target=wait_for_lock)
+        waiting.start()
+
+        waiting.join(timeout=0.3)
+
+        assert waited == []
+
+    waiting.join(timeout=5)
+
+    assert waited == ["acquired"]
+
+    monkeypatch.setattr(runner, "LOCK_WAIT_SECONDS", 0.1)
+
+    with runner.thread_lock(thread_id):
+
+        with pytest.raises(ConflictError, match="busy"):
+            wait_for_lock()
+
+
 # --------------------------------------------------
 # RESTART AND RECOVERY
 # --------------------------------------------------

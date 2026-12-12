@@ -1,3 +1,9 @@
+import pytest
+
+from langchain_core.runnables import RunnableLambda
+
+from agents import supervisor
+
 from workflows.routing import (
 
     route_supervisor,
@@ -128,3 +134,70 @@ def test_validation_success():
     # A validated draft goes to a reviewer, not to export.
 
     assert route_validation(state) == "prepare_approval"
+
+
+def planner(monkeypatch, plans):
+
+    """Replace the model with a list of answers."""
+
+    requests = []
+
+    remaining = iter(plans)
+
+    def answer(prompt):
+
+        requests.append(prompt.to_string())
+
+        return supervisor.TaskPlan(
+            supported=True, reason="", tasks=next(remaining)
+        )
+
+    class LLM:
+
+        def with_structured_output(self, _):
+            return RunnableLambda(answer)
+
+    monkeypatch.setattr(supervisor, "get_llm", LLM)
+
+    return requests
+
+
+INVALID = [{"agent": "analytics", "instruction": "Analyse"}]
+
+VALID = [{
+    "agent": "analytics",
+    "instruction": "Analyse churn",
+    "analysis_type": "churn"
+}]
+
+
+def test_invalid_plan_is_corrected(monkeypatch):
+
+    requests = planner(monkeypatch, [INVALID, VALID])
+
+    result = supervisor.SupervisorAgent().run("Analyse churn")
+
+    assert result["plan"][0]["analysis_type"] == "churn"
+
+    assert "Invalid analytics type: none" in requests[1]
+
+
+def test_planning_attempts_are_bounded(monkeypatch):
+
+    requests = planner(monkeypatch, [INVALID] * 5)
+
+    with pytest.raises(ValueError, match="Invalid analytics"):
+        supervisor.SupervisorAgent().run("Analyse churn")
+
+    assert len(requests) == supervisor.MAX_PLAN_ATTEMPTS
+
+
+def test_same_analysis_is_planned_once(monkeypatch):
+
+    planner(monkeypatch, [[
+        *VALID, {**VALID[0], "instruction": "Find highest churn"}
+    ]])
+
+    result = supervisor.SupervisorAgent().run("Analyse churn")
+
+    assert len(result["plan"]) == 1

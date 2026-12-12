@@ -5,8 +5,11 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from mcp_server.models import ToolError
 
+from ml.sentiment import PredictionUnavailableError
+
 from rag.retriever import EmbeddingError
 
+from tools.prediction_reader import CustomerNotFoundError
 from tools.schema_reader import TableNotAllowedError
 from tools.sql_executor import UnsafeRoleError
 from tools.sql_validator import SQLValidationError
@@ -45,6 +48,22 @@ def to_tool_error(error: Exception) -> ToolError:
             code="NOT_FOUND",
             message="Document not found",
             retryable=False
+        )
+
+    if isinstance(error, CustomerNotFoundError):
+
+        return ToolError(
+            code="NOT_FOUND",
+            message="No prediction exists for this customer",
+            retryable=False
+        )
+
+    if isinstance(error, PredictionUnavailableError):
+
+        return ToolError(
+            code="PREDICTION_UNAVAILABLE",
+            message=str(error),
+            retryable=error.retryable
         )
 
     if isinstance(error, UnsafeRoleError):

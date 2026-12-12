@@ -31,17 +31,27 @@ from mcp_server.errors import (
 )
 
 from mcp_server.models import (
+    ChurnRiskSummary,
+    CustomerRisk,
     DocumentChunk,
     DocumentMatches,
     QueryResult,
+    Sentiment,
     TableDescription,
     TableList,
     ToolResponse
 )
 
+from ml.sentiment import predict_sentiment as query_sentiment
+
 from rag.retriever import (
     get_document_by_id,
     retrieve_documents
+)
+
+from tools.prediction_reader import (
+    churn_risk_summary,
+    customer_churn_risk
 )
 
 from tools.schema_reader import (
@@ -294,6 +304,68 @@ async def get_document(
 
     return await respond(
         context, "get_document", load, lambda _: 1
+    )
+
+
+@server.tool(annotations=READ_ONLY)
+async def summarize_churn_risk(
+    context: Context,
+    limit: Annotated[int, Field(
+        ge=1,
+        le=50,
+        description="How many of the riskiest customers to list"
+    )] = 10
+) -> ToolResponse[ChurnRiskSummary]:
+    """
+    Summarise predicted churn risk for current customers.
+    Values are model predictions, not observed outcomes.
+    """
+
+    return await respond(
+        context,
+        "summarize_churn_risk",
+        lambda: churn_risk_summary(limit),
+        lambda data: data["current_customers"]
+    )
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_churn_risk(
+    context: Context,
+    customer_id: Annotated[str, Field(
+        min_length=1, max_length=30
+    )]
+) -> ToolResponse[CustomerRisk]:
+    """Get the predicted churn probability of one customer."""
+
+    return await respond(
+        context,
+        "get_churn_risk",
+        lambda: customer_churn_risk(customer_id),
+        lambda _: 1
+    )
+
+
+@server.tool(annotations=ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=True
+))
+async def predict_sentiment(
+    context: Context,
+    text: Annotated[str, Field(min_length=1, max_length=10000)]
+) -> ToolResponse[Sentiment]:
+    """
+    Classify text as negative, neutral or positive. The text is
+    sent to the configured Databricks workspace.
+    """
+
+    return await respond(
+        context,
+        "predict_sentiment",
+        lambda: query_sentiment(text),
+        lambda _: 1
     )
 
 

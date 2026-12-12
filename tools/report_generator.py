@@ -82,16 +82,31 @@ def generate_report_files(
 
     for source_id, item in evidence.items():
 
-        if "source" in item:
-
-            description = item["source"]
-
-        elif "analysis_type" in item:
+        if "analysis_type" in item:
 
             description = (
                 item["analysis_type"]
                 + " analytics"
             )
+
+            # Predictions always show which model made them.
+
+            if item.get("model_version"):
+
+                description += (
+                    f" (model {item['model_version']}, "
+                    f"{item['source']}, {item['predicted_at']})"
+                )
+
+            elif item.get("model"):
+
+                description += (
+                    f" (model {item['model']}, {item['source']})"
+                )
+
+        elif "source" in item:
+
+            description = item["source"]
 
         else:
 

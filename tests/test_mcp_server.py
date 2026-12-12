@@ -70,7 +70,10 @@ async def test_every_tool_and_clean_shutdown():
             "describe_table",
             "execute_readonly_sql",
             "search_documents",
-            "get_document"
+            "get_document",
+            "summarize_churn_risk",
+            "get_churn_risk",
+            "predict_sentiment"
         }
 
         tables = (await client.call("list_tables"))["tables"]

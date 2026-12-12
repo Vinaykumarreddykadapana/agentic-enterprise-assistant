@@ -1,0 +1,37 @@
+{
+  "model_version": "local-logreg-e4487d87e397",
+  "trained_at": "2026-12-12T18:18:55+00:00",
+  "algorithm": "Logistic regression",
+  "features": [
+    "tenure",
+    "monthly_charges",
+    "total_charges",
+    "gender",
+    "senior_citizen",
+    "partner",
+    "dependents",
+    "phone_service",
+    "internet_service",
+    "contract",
+    "payment_method"
+  ],
+  "held_out_test": {
+    "rows": 1409,
+    "churn_rate": 0.2654,
+    "roc_auc": 0.8373,
+    "pr_auc": 0.6369,
+    "brier_score": 0.1399,
+    "largest_calibration_gap": 0.1481,
+    "at_medium_risk": {
+      "flagged": 433,
+      "precision": 0.552,
+      "recall": 0.639
+    },
+    "at_high_risk": {
+      "flagged": 73,
+      "precision": 0.7534,
+      "recall": 0.1471
+    }
+  },
+  "note": "Associations in historical data, not causes. Stored scores are out-of-fold predictions."
+}

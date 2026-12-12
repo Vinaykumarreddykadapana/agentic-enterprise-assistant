@@ -1,8 +1,15 @@
+import re
+
 import pandas as pd
 
 from langchain_core.tools import tool
 
-from tools.mcp_client import execute_sql
+from tools.mcp_client import (
+    MCPToolError,
+    execute_sql,
+    predict_sentiment,
+    summarize_churn_risk
+)
 
 
 class AnalyticsAgent:
@@ -263,7 +270,53 @@ class AnalyticsAgent:
         }
 
 
-    def run(self, analysis_type: str):
+    def churn_risk_analysis(self):
+
+        return {
+
+            "analysis_type": "churn_risk",
+
+            "data_type": "model predictions, not outcomes",
+
+            **summarize_churn_risk()
+
+        }
+
+
+    def sentiment_analysis(self, question):
+
+        # Classify the user's own words, not the planner's
+        # description of them.
+
+        quoted = re.search(
+            r'["\u201c]([^"\u201c\u201d]+)["\u201d]', question or ""
+        )
+
+        if not quoted:
+
+            raise MCPToolError(
+                "INVALID_ARGUMENT",
+                "Put the text to classify in double quotes"
+            )
+
+        return {
+
+            "analysis_type": "sentiment",
+
+            "data_type": "model prediction",
+
+            "text": quoted.group(1),
+
+            **predict_sentiment(quoted.group(1))
+
+        }
+
+
+    def run(self, analysis_type: str, question=None):
+
+        if analysis_type == "sentiment":
+
+            return self.sentiment_analysis(question)
 
         handlers = {
 
@@ -273,7 +326,9 @@ class AnalyticsAgent:
 
             "support": self.support_analysis,
 
-            "escalation": self.escalation_analysis
+            "escalation": self.escalation_analysis,
+
+            "churn_risk": self.churn_risk_analysis
 
         }
 
@@ -291,7 +346,7 @@ def analyse_business_data(analysis_type: str) -> dict:
     Perform business analytics.
 
     Supported types:
-    churn, revenue, support, escalation.
+    churn, revenue, support, escalation, churn_risk.
     """
 
     return AnalyticsAgent().run(analysis_type)

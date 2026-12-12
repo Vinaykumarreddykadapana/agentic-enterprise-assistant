@@ -8,6 +8,9 @@ from langchain_core.prompts import ChatPromptTemplate
 from config.llm import get_llm
 
 
+MAX_PLAN_ATTEMPTS = 3
+
+
 # --------------------------------------------------
 # TASK MODELS
 # --------------------------------------------------
@@ -27,7 +30,9 @@ class PlannedTask(BaseModel):
         "churn",
         "revenue",
         "support",
-        "escalation"
+        "escalation",
+        "churn_risk",
+        "sentiment"
     ] = "none"
 
 
@@ -76,7 +81,8 @@ AVAILABLE AGENTS:
 3. Analytics Agent
    - Calculate business KPIs.
    - Supported analysis types:
-     churn, revenue, support, escalation.
+     churn, revenue, support, escalation,
+     churn_risk, sentiment.
 
 PLANNING RULES:
 
@@ -95,7 +101,10 @@ ANALYTICS CLASSIFICATION:
 
 - Every analytics task MUST have a valid analysis_type.
 - Never use "none" for analytics tasks.
-- Use "churn" for customer churn analysis.
+- Use "churn" for observed churn rates in the past.
+- Use "churn_risk" for predicted risk: which customers are
+  likely to leave, high-risk customers, or an ML model.
+- Use "sentiment" to classify text that the user quotes.
 - Use "revenue" for sales and revenue analysis.
 - Use "support" for support performance analysis.
 - Use "escalation" for escalation analysis.
@@ -145,13 +154,36 @@ class SupervisorAgent:
 
     def run(self, question: str):
 
+        """Plan the request, correcting an invalid plan."""
+
         if not question.strip():
             raise ValueError("Question cannot be empty")
+
+        request = question
+
+        for attempt in range(1, MAX_PLAN_ATTEMPTS + 1):
+
+            try:
+
+                return self.create_plan(request)
+
+            except ValueError as error:
+
+                if attempt == MAX_PLAN_ATTEMPTS:
+                    raise
+
+                request = (
+                    f"{question}\n\n"
+                    f"Your previous plan was invalid: {error}. "
+                    "Create a corrected plan."
+                )
+
+    def create_plan(self, request):
 
         chain = SUPERVISOR_PROMPT | self.llm
 
         response = chain.invoke({
-            "question": question
+            "question": request
         })
 
         if response is None:
@@ -190,7 +222,9 @@ class SupervisorAgent:
                     "churn",
                     "revenue",
                     "support",
-                    "escalation"
+                    "escalation",
+                    "churn_risk",
+                    "sentiment"
                 }:
 
                     raise ValueError(

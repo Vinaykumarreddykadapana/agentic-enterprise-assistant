@@ -41,7 +41,8 @@ def ingest_documents():
 
     for chunk, embedding in zip(
         chunks,
-        embeddings
+        embeddings,
+        strict=True
     ):
 
         records.append({

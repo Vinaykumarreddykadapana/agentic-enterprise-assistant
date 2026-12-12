@@ -190,4 +190,4 @@ if __name__ == "__main__":
 
     except (AssistantError, ValueError) as error:
 
-        raise SystemExit(f"\n{error}")
+        raise SystemExit(f"\n{error}") from None

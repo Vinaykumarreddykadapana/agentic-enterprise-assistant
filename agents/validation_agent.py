@@ -174,6 +174,8 @@ RULES:
 - Repeating a policy's thresholds, eligibility, approval
   or discount terms is acceptable, even when there are no
   customer-level scores in the evidence.
+- Presenting a predicted probability as a certain outcome
+  is contradicts_evidence.
 - Synthetic data presented as real data is
   contradicts_evidence. Data is synthetic only if its
   evidence says data_type is synthetic.
@@ -336,6 +338,26 @@ class ValidationAgent:
 
                         issues.append(
                             f"{evidence_id}: Incorrect churn rate"
+                        )
+
+                elif analysis_type == "churn_risk":
+
+                    levels = sum(
+                        item[f"{level}_risk_customers"]
+                        for level in ("high", "medium", "low")
+                    )
+
+                    if levels != item["current_customers"]:
+
+                        issues.append(
+                            f"{evidence_id}: Risk levels do not "
+                            f"add up to all current customers"
+                        )
+
+                    if not item["model_version"]:
+
+                        issues.append(
+                            f"{evidence_id}: Missing model version"
                         )
 
                 elif analysis_type == "support":
@@ -625,7 +647,7 @@ class ValidationAgent:
             if not cited or len(words) < 4:
                 continue
 
-            def coverage(evidence_ids):
+            def coverage(evidence_ids, words=words):
 
                 found = set().union(
                     *(stems[item] for item in evidence_ids)
