@@ -37,6 +37,19 @@ def test_support_analysis():
 
     assert 0 <= result["resolution_rate"] <= 100
 
+    most_unresolved = max(
+        result["category_breakdown"],
+        key=lambda row: row["unresolved_tickets"]
+    )
+
+    assert result["most_unresolved_category"] == (
+        most_unresolved["category"]
+    )
+
+    assert result["most_unresolved_category_tickets"] == (
+        most_unresolved["unresolved_tickets"]
+    )
+
 
 def test_escalation_analysis():
 

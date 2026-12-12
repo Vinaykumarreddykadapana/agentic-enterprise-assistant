@@ -11,6 +11,8 @@ from langchain_core.tools import tool
 
 from config.llm import get_llm
 
+from tools.sql_validator import validate_sql
+
 
 # --------------------------------------------------
 # STRUCTURED VALIDATION RESPONSE
@@ -52,6 +54,7 @@ NON_EVIDENCE_FIELDS = {
     "source_sql",
     "execution_seconds",
     "chunk_index",
+    "document_id",
     "task_id",
     "question"
 }
@@ -110,6 +113,25 @@ def evidence_numbers(value):
     return numbers
 
 
+def content_stems(value):
+
+    """Return shortened content words, so plurals still match."""
+
+    if isinstance(value, dict):
+
+        value = [
+            item for key, item in value.items()
+            if key not in NON_EVIDENCE_FIELDS
+        ]
+
+    return {
+        word[:6]
+        for word in re.findall(
+            r"[a-z]{4,}", json.dumps(value, default=str).lower()
+        )
+    }
+
+
 # --------------------------------------------------
 # VALIDATION PROMPT
 # --------------------------------------------------
@@ -155,6 +177,9 @@ RULES:
 - Synthetic data presented as real data is
   contradicts_evidence. Data is synthetic only if its
   evidence says data_type is synthetic.
+- If SQL evidence has truncated set to true, its records
+  are only part of the data. A total or ranking taken from
+  those records is not_in_evidence.
 - Do not review the limitations, and do not report
   missing topics or suggest improvements to style.
 
@@ -511,6 +536,120 @@ class ValidationAgent:
         return issues
 
     # ----------------------------------------------
+    # Validate provenance
+    # ----------------------------------------------
+
+    def validate_provenance(self, evidence):
+
+        """Evidence must say where it came from."""
+
+        issues = []
+
+        for evidence_id, item in evidence.items():
+
+            if not isinstance(item, dict):
+
+                issues.append(
+                    f"{evidence_id}: Evidence must be structured"
+                )
+
+            elif evidence_id.startswith("S"):
+
+                if not item.get("source"):
+
+                    issues.append(
+                        f"{evidence_id}: Missing document source"
+                    )
+
+            elif evidence_id.startswith("Q"):
+
+                # The query shows which approved data was used.
+
+                try:
+
+                    validate_sql(item.get("sql") or "")
+
+                except ValueError as error:
+
+                    issues.append(
+                        f"{evidence_id}: Unverified query: {error}"
+                    )
+
+        return issues
+
+    # ----------------------------------------------
+    # Validate citation sources
+    # ----------------------------------------------
+
+    def validate_citation_sources(self, report, evidence):
+
+        """
+        Find policy statements that cite the wrong evidence.
+
+        A statement is reported only if most of its words come
+        from one document that it does not cite, and few come
+        from the evidence that it does cite.
+        """
+
+        issues = []
+
+        stems = {
+            evidence_id: content_stems(item)
+            for evidence_id, item in evidence.items()
+        }
+
+        documents = [
+            evidence_id for evidence_id in evidence
+            if evidence_id.startswith("S")
+        ]
+
+        statements = (
+            report.get("key_findings", [])
+            + report.get("recommendations", [])
+        )
+
+        for statement in statements:
+
+            cited = [
+                item
+                for item in re.findall(
+                    r"\[([A-Z]+\d+)\]", statement
+                )
+                if item in stems
+            ]
+
+            words = content_stems(
+                re.sub(r"\[[A-Z]+\d+\]", "", statement)
+            )
+
+            if not cited or len(words) < 4:
+                continue
+
+            def coverage(evidence_ids):
+
+                found = set().union(
+                    *(stems[item] for item in evidence_ids)
+                )
+
+                return len(words & found) / len(words)
+
+            for document in documents:
+
+                if (
+                    document not in cited
+                    and coverage([document]) >= 0.6
+                    and coverage(cited) < 0.5
+                ):
+
+                    issues.append(
+                        f"Wrong citation: \"{statement}\" "
+                        f"comes from [{document}], "
+                        f"not [{']['.join(cited)}]"
+                    )
+
+        return issues
+
+    # ----------------------------------------------
     # Validate numbers
     # ----------------------------------------------
 
@@ -621,7 +760,9 @@ class ValidationAgent:
 
         deterministic_issues = (
             metric_issues
+            + self.validate_provenance(evidence)
             + citation_issues
+            + self.validate_citation_sources(report, evidence)
             + number_issues
         )
 

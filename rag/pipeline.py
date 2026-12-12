@@ -1,8 +1,8 @@
 from config.llm import get_llm
 
-from rag.retriever import retrieve_documents
-
 from rag.prompt import RAG_PROMPT
+
+from tools.mcp_client import search_documents
 
 
 def format_context(documents):
@@ -34,7 +34,7 @@ Content:
 
 def answer_question(question: str):
 
-    documents = retrieve_documents(
+    documents = search_documents(
 
         query=question,
 

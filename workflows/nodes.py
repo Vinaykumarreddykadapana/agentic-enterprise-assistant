@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from functools import wraps
 
 from agents.supervisor import SupervisorAgent
 from agents.sql_agent import SQLAgent
@@ -6,9 +7,12 @@ from agents.analytics_agent import AnalyticsAgent
 from agents.reporting_agent import ReportingAgent
 from agents.validation_agent import ValidationAgent
 
-from rag.retriever import retrieve_documents
-
 from tools.chart_generator import generate_chart
+from tools.mcp_client import (
+    MCPToolError,
+    record_calls,
+    search_documents
+)
 from tools.report_generator import generate_report_files
 
 from workflows.state import EnterpriseState
@@ -40,6 +44,29 @@ def log_event(state, agent, status, message):
     print(f"[{agent}] {status}: {message}")
 
     return state.get("execution_log", []) + [event]
+
+
+def records_tool_calls(node):
+
+    """Add metadata about the node's MCP calls to the state."""
+
+    @wraps(node)
+    def wrapper(state):
+
+        with record_calls() as calls:
+
+            update = node(state)
+
+        return {
+
+            **update,
+
+            "tool_calls": state.get("tool_calls", []) + calls
+
+        }
+
+    return wrapper
+
 
 def supervisor_node(state: EnterpriseState):
 
@@ -238,9 +265,28 @@ def fail_task(state, error):
 
     current = state["current_task"]
 
-    can_retry = (
-        current["attempts"] < MAX_TASK_ATTEMPTS
+    # The SQL agent can correct a rejected query. The other
+    # agents would only repeat a call that cannot succeed.
+
+    worth_retrying = (
+        current["agent"] == "sql"
+        or not isinstance(error, MCPToolError)
+        or error.retryable
     )
+
+    can_retry = (
+        worth_retrying
+        and current["attempts"] < MAX_TASK_ATTEMPTS
+    )
+
+    details = {}
+
+    if isinstance(error, MCPToolError):
+
+        details = {
+            "code": error.code,
+            "correlation_id": error.correlation_id
+        }
 
     next_status = (
 
@@ -285,7 +331,9 @@ def fail_task(state, error):
 
                 "attempt": current["attempts"],
 
-                "error": str(error)
+                "error": str(error),
+
+                **details
 
             }
 
@@ -305,14 +353,26 @@ def fail_task(state, error):
 
     }
 
+@records_tool_calls
 def sql_node(state: EnterpriseState):
 
     task = state["current_task"]
 
     try:
 
+        previous_errors = [
+            item["error"]
+            for item in state.get("errors", [])
+            if item.get("task_id") == task["task_id"]
+        ]
+
         result = SQLAgent().run(
-            task["instruction"]
+            task["instruction"],
+            previous_error=(
+                previous_errors[-1]
+                if previous_errors
+                else None
+            )
         )
 
         task_number = task["task_id"][1:]
@@ -334,13 +394,14 @@ def sql_node(state: EnterpriseState):
 
 
 
+@records_tool_calls
 def research_node(state: EnterpriseState):
 
     task = state["current_task"]
 
     try:
 
-        documents = retrieve_documents(
+        documents = search_documents(
             task["instruction"],
             min_similarity=0.4
         )
@@ -378,6 +439,8 @@ def research_node(state: EnterpriseState):
 
                 "source": document["document_name"],
 
+                "document_id": document["document_id"],
+
                 "content": document["content"],
 
                 "chunk_index": document.get(
@@ -397,6 +460,7 @@ def research_node(state: EnterpriseState):
 
         return fail_task(state, error)
 
+@records_tool_calls
 def analytics_node(state: EnterpriseState):
 
     task = state["current_task"]
@@ -697,6 +761,16 @@ def finalise_node(state: EnterpriseState):
 
 def failure_node(state: EnterpriseState):
 
+    errors = state.get("errors", [])
+
+    reason = ""
+
+    if errors and errors[-1].get("code"):
+
+        # Tool errors are written to be safe to show.
+
+        reason = f"Reason: {errors[-1]['error']}. "
+
     return {
 
         "status": "failed",
@@ -704,6 +778,8 @@ def failure_node(state: EnterpriseState):
         "final_answer": (
 
             "The workflow could not complete safely. "
+
+            + reason +
 
             "Review the execution logs and errors."
 

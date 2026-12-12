@@ -2,7 +2,7 @@ import pandas as pd
 
 from langchain_core.tools import tool
 
-from tools.sql_executor import execute_sql
+from tools.mcp_client import execute_sql
 
 
 class AnalyticsAgent:
@@ -181,6 +181,13 @@ class AnalyticsAgent:
             df["unresolved_tickets"].sum()
         )
 
+        # Rows are sorted by total tickets, so the first row is
+        # not necessarily the one with the most unresolved.
+
+        most_unresolved = df.loc[
+            df["unresolved_tickets"].idxmax()
+        ]
+
         return {
 
             "analysis_type": "support",
@@ -197,6 +204,12 @@ class AnalyticsAgent:
 
             "most_common_category":
                 df.iloc[0]["category"],
+
+            "most_unresolved_category":
+                most_unresolved["category"],
+
+            "most_unresolved_category_tickets":
+                int(most_unresolved["unresolved_tickets"]),
 
             "category_breakdown":
                 df.to_dict(orient="records"),

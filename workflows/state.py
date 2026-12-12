@@ -45,6 +45,8 @@ class EnterpriseState(TypedDict, total=False):
 
     execution_log: list[dict]
 
+    tool_calls: list[dict]
+
     report_attempts: int
 
     report_generation_failures: int

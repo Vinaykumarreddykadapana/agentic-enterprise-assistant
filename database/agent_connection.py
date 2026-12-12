@@ -11,6 +11,8 @@ agent_engine = create_engine(
 
     pool_size=3,
 
-    max_overflow=5
+    max_overflow=5,
+
+    connect_args={"connect_timeout": 5}
 
 )

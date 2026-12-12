@@ -32,3 +32,6 @@ data/raw/*
 reports/*.pdf
 reports/report_*.md
 reports/charts/*.png
+
+# Workflow execution logs
+logs/execution_*.json

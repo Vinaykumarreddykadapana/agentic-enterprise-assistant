@@ -10,7 +10,7 @@ from agents.reporting_agent import ReportingAgent
 
 from agents.validation_agent import ValidationAgent
 
-from rag.retriever import retrieve_documents
+from tools.mcp_client import search_documents
 
 from tools.chart_generator import generate_chart
 
@@ -66,7 +66,7 @@ def run_workflow():
 
     # Retrieve raw policy evidence for grounding.
 
-    documents = retrieve_documents(
+    documents = search_documents(
         research_question
     )
 

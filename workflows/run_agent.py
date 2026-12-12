@@ -29,6 +29,8 @@ def initial_state(question: str):
 
         "execution_log": [],
 
+        "tool_calls": [],
+
         "report_attempts": 0,
 
         "report_generation_failures": 0,
@@ -133,6 +135,17 @@ if __name__ == "__main__":
             indent=2
         )
     )
+
+    print("\nMCP TOOL CALLS:")
+
+    for call in result.get("tool_calls", []):
+
+        print(
+            f"- {call['tool']}: "
+            f"{call.get('code', call['status'])} "
+            f"({call['duration_ms']} ms, "
+            f"attempts: {call['attempts']})"
+        )
 
     print("\nGENERATED FILES:")
 

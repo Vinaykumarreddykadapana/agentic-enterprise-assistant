@@ -4,7 +4,14 @@ from database.research_connection import (
     research_engine
 )
 
-from rag.embeddings import generate_embedding
+from rag.embeddings import (
+    EMBEDDING_DIMENSION,
+    generate_embedding
+)
+
+
+class EmbeddingError(RuntimeError):
+    """The query could not be embedded."""
 
 
 def retrieve_documents(
@@ -13,9 +20,20 @@ def retrieve_documents(
 
     top_k: int = 5,
 
-    min_similarity: float = 0.25
+    min_similarity: float = 0.25,
+
+    document_type: str | None = None,
+
+    allowed_documents: list[str] | None = None
 
 ):
+
+    """
+    Return the most similar chunks by cosine similarity.
+
+    allowed_documents is an authorization scope. It must come
+    from application configuration, never from the model.
+    """
 
     if not query.strip():
 
@@ -27,7 +45,21 @@ def retrieve_documents(
             "top_k must be between 1 and 20"
         )
 
-    query_embedding = generate_embedding(query)
+    try:
+
+        query_embedding = generate_embedding(query)
+
+    except Exception as error:
+
+        raise EmbeddingError(
+            "The query could not be embedded"
+        ) from error
+
+    if len(query_embedding) != EMBEDDING_DIMENSION:
+
+        raise EmbeddingError(
+            "Unexpected embedding dimension"
+        )
 
     statement = text(
         """
@@ -52,6 +84,16 @@ def retrieve_documents(
 
         WHERE embedding IS NOT NULL
 
+        AND (
+            CAST(:document_type AS text) IS NULL
+            OR document_type = :document_type
+        )
+
+        AND (
+            CAST(:allowed_documents AS text[]) IS NULL
+            OR document_name = ANY(:allowed_documents)
+        )
+
         ORDER BY
 
             embedding <=>
@@ -73,7 +115,13 @@ def retrieve_documents(
                     str(query_embedding),
 
                 "top_k":
-                    top_k
+                    top_k,
+
+                "document_type":
+                    document_type,
+
+                "allowed_documents":
+                    allowed_documents
 
             }
 
@@ -96,6 +144,47 @@ def retrieve_documents(
             documents.append(document)
 
     return documents
+
+
+def get_document_by_id(
+
+    document_id: int,
+
+    allowed_documents: list[str] | None = None
+
+):
+
+    """Return one stored chunk, or None if it is not visible."""
+
+    with research_engine.connect() as connection:
+
+        row = connection.execute(
+
+            text(
+                """
+                SELECT
+                    document_id,
+                    document_name,
+                    document_type,
+                    content,
+                    chunk_index
+                FROM enterprise.documents
+                WHERE document_id = :document_id
+                AND (
+                    CAST(:allowed_documents AS text[]) IS NULL
+                    OR document_name = ANY(:allowed_documents)
+                )
+                """
+            ),
+
+            {
+                "document_id": document_id,
+                "allowed_documents": allowed_documents
+            }
+
+        ).mappings().first()
+
+    return dict(row) if row else None
 
 
 if __name__ == "__main__":

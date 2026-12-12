@@ -166,3 +166,40 @@ def test_approval_follows_claim_verdicts(monkeypatch):
     # An empty review must not count as approval.
 
     assert not review_with(monkeypatch, [])["approved"]
+
+
+def test_policy_statement_must_cite_the_policy():
+
+    evidence = {
+        "A2": {
+            "analysis_type": "support",
+            "category_breakdown": [
+                {"category": "Billing Issue", "total_tickets": 9},
+                {"category": "Internet Outage", "total_tickets": 8}
+            ]
+        },
+        "S1": {
+            "source": "escalation_policy.txt",
+            "content": "Repeated billing complaints should be "
+                       "escalated to the billing operations team."
+        }
+    }
+
+    def issues(finding):
+
+        return ValidationAgent().validate_citation_sources(
+            {"key_findings": [finding]}, evidence
+        )
+
+    policy = (
+        "Repeated billing complaints should be escalated "
+        "to the billing operations team"
+    )
+
+    assert "[S1]" in issues(f"{policy} [A2].")[0]
+    assert issues(f"{policy} [S1].") == []
+    assert issues(f"{policy} [A2][S1].") == []
+    assert issues(
+        "Internet Outage has fewer total tickets "
+        "than Billing Issue [A2]."
+    ) == []

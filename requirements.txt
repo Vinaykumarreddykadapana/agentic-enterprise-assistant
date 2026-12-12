@@ -6,7 +6,7 @@ langchain-ollama
 langchain-openai
 langchain-mcp-adapters
 
-mcp
+mcp>=1.30,<2
 pydantic
 pydantic-settings
 python-dotenv

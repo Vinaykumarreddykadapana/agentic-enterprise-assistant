@@ -5,9 +5,13 @@ from langchain_core.tools import tool
 
 from config.llm import get_llm
 
-from database.schema_context import SCHEMA_CONTEXT
+from database.schema_context import BUSINESS_DEFINITIONS
 
-from tools.sql_executor import execute_sql
+from tools.mcp_client import (
+    describe_table,
+    execute_sql,
+    list_tables
+)
 
 
 class SQLResponse(BaseModel):
@@ -55,6 +59,35 @@ Database schema:
 ])
 
 
+def load_schema():
+
+    """Describe the approved tables using MCP metadata."""
+
+    sections = []
+
+    for table in list_tables():
+
+        details = describe_table(table["name"])
+
+        lines = [
+            f"{details['name']} ({table['type']}) - "
+            f"{details['description']}"
+        ]
+
+        for column in details["columns"]:
+
+            note = f", {column['note']}" if column["note"] else ""
+
+            lines.append(
+                f"- {column['name']}: "
+                f"{column['data_type']}{note}"
+            )
+
+        sections.append("\n".join(lines))
+
+    return "\n\n".join([*sections, BUSINESS_DEFINITIONS])
+
+
 class SQLAgent:
 
     def __init__(self):
@@ -63,15 +96,24 @@ class SQLAgent:
             SQLResponse
         )
 
-    def run(self, question: str):
+    def run(self, question: str, previous_error=None):
 
         chain = SQL_PROMPT | self.llm
 
+        request = question
+
+        if previous_error:
+
+            request += (
+                "\n\nThe previous query failed: "
+                f"{previous_error}. Write a different query."
+            )
+
         response = chain.invoke({
 
-            "schema": SCHEMA_CONTEXT,
+            "schema": load_schema(),
 
-            "question": question
+            "question": request
 
         })
 
