@@ -125,4 +125,6 @@ def test_validation_success():
 
     }
 
-    assert route_validation(state) == "finalise"
+    # A validated draft goes to a reviewer, not to export.
+
+    assert route_validation(state) == "prepare_approval"

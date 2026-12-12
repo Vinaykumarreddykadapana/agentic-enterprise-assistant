@@ -2,6 +2,9 @@
 
 import pytest
 
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+
 from agents import sql_agent
 from agents.validation_agent import ValidationAgent
 
@@ -9,7 +12,7 @@ from tools.mcp_client import MCPToolError
 
 from workflows import nodes
 from workflows.graph import build_graph
-from workflows.run_agent import initial_state
+from workflows.runner import initial_state
 
 
 def task(number, agent, instruction, analysis_type="none"):
@@ -75,7 +78,22 @@ def test_hybrid_request_uses_mcp(monkeypatch):
         nodes, "generate_report_files", lambda **_: {}
     )
 
-    result = build_graph().invoke(initial_state("question"))
+    graph = build_graph(InMemorySaver())
+
+    config = {"configurable": {"thread_id": "test"}}
+
+    draft = graph.invoke(initial_state("question"), config)
+
+    assert draft["files"] == {}
+
+    result = graph.invoke(
+        Command(resume={
+            **draft["approval"],
+            "decision": "approved",
+            "reviewer": "tester"
+        }),
+        config
+    )
 
     assert result["status"] == "completed"
 

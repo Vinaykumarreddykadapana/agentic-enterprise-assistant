@@ -1,6 +1,10 @@
 from workflows.graph import build_graph
 
-from workflows.run_agent import initial_state
+from langgraph.checkpoint.memory import InMemorySaver
+
+from langgraph.types import Command
+
+from workflows.runner import initial_state
 
 from workflows.nodes import (
 
@@ -220,13 +224,43 @@ def test_end_to_end_mocked(monkeypatch):
 
     )
 
-    graph = build_graph()
+    graph = build_graph(InMemorySaver())
 
-    result = graph.invoke(
+    config = {
+
+        "configurable": {"thread_id": "test"},
+
+        "recursion_limit": 60
+
+    }
+
+    draft = graph.invoke(
 
         initial_state("Analyse churn"),
 
-        config={"recursion_limit": 60}
+        config=config
+
+    )
+
+    # The draft waits for a reviewer before it is exported.
+
+    assert draft["status"] == "awaiting_approval"
+
+    assert draft["files"] == {}
+
+    result = graph.invoke(
+
+        Command(resume={
+
+            **draft["approval"],
+
+            "decision": "approved",
+
+            "reviewer": "tester"
+
+        }),
+
+        config=config
 
     )
 

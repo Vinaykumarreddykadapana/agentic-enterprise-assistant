@@ -1,177 +1,193 @@
-import json
+"""
+Command-line assistant with memory and human approval.
 
-from uuid import uuid4
+    python -m workflows.run_agent                 new conversation
+    python -m workflows.run_agent --list          your conversations
+    python -m workflows.run_agent --thread ID     continue one
 
-from pathlib import Path
+You can stop while a draft awaits approval. Continue the same
+conversation later to approve or reject it.
+"""
 
-from workflows.graph import enterprise_graph
+import argparse
 
+from config.settings import settings
 
-def initial_state(question: str):
+from memory.conversation import create_thread, list_threads
+from memory.security import AssistantError, Identity
 
-    return {
-
-        "question": question,
-
-        "plan": [],
-
-        "current_task": None,
-
-        "evidence": {},
-
-        "report": {},
-
-        "validation": {},
-
-        "validation_feedback": [],
-
-        "errors": [],
-
-        "execution_log": [],
-
-        "tool_calls": [],
-
-        "report_attempts": 0,
-
-        "report_generation_failures": 0,
-
-        "validation_attempts": 0,
-
-        "charts": [],
-
-        "files": {},
-
-        "status": "started",
-
-        "final_answer": ""
-
-    }
+from workflows.runner import (
+    create_run,
+    decide,
+    execute_run,
+    get_run,
+    list_runs,
+    recover_run
+)
 
 
-def run_agent(question: str):
+# For local development only: whoever can run this command is
+# trusted. The API identifies people with signed tokens instead.
 
-    thread_id = str(uuid4())
+LOCAL_USER = Identity(settings.LOCAL_USER_ID, is_reviewer=True)
 
-    config = {
 
-        "configurable": {
+def show_list(title, items):
 
-            "thread_id": thread_id
+    print(f"\n{title}:")
 
-        },
+    for item in items:
+        print(f"- {item}")
 
-        "recursion_limit": 60
 
-    }
+def show_result(run):
 
-    result = enterprise_graph.invoke(
+    result = run["result"] or {}
 
-        initial_state(question),
+    print("\nSTATUS:", run["status"])
 
-        config=config
+    print("\nANSWER:")
+    print(result.get("answer"))
 
+    if result.get("report"):
+
+        report = result["report"]
+
+        show_list("KEY FINDINGS", report["key_findings"])
+        show_list("RECOMMENDATIONS", report["recommendations"])
+        show_list("LIMITATIONS", report["limitations"])
+
+    if result.get("tool_calls"):
+
+        show_list("MCP TOOL CALLS", [
+            f"{call['tool']}: {call.get('code', call['status'])} "
+            f"({call['duration_ms']} ms)"
+            for call in result["tool_calls"]
+        ])
+
+
+def review(run):
+
+    print("\nHUMAN REVIEW")
+    print("Request:", run["request_id"])
+    print("Digest: ", run["digest"])
+
+    answer = ""
+
+    while answer not in {"a", "r", "l"}:
+
+        answer = input(
+            "\n[a]pprove, [r]eject or decide [l]ater: "
+        ).strip().lower()
+
+    if answer == "l":
+
+        print(
+            "\nSaved. Continue with: python -m "
+            f"workflows.run_agent --thread {run['thread_id']}"
+        )
+
+        return False
+
+    decide(
+        LOCAL_USER,
+        run["request_id"],
+        run["digest"],
+        "approved" if answer == "a" else "rejected",
+        input("Reason (optional): ")
     )
 
-    result["thread_id"] = thread_id
+    run = get_run(LOCAL_USER, run["run_id"])
 
-    log_directory = Path("logs")
+    print("\nSTATUS:", run["status"])
 
-    log_directory.mkdir(exist_ok=True)
+    if run["status"] == "completed":
 
-    log_path = (
+        print(
+            f"Report exported: reports/report_{run['request_id']}"
+            ".pdf and .md"
+        )
 
-        log_directory
+    return True
 
-        / f"execution_{thread_id}.json"
 
+def main():
+
+    parser = argparse.ArgumentParser(
+        description="Agentic enterprise assistant"
     )
 
-    log_path.write_text(
+    parser.add_argument("--thread", help="Conversation ID")
+    parser.add_argument("--list", action="store_true")
 
-        json.dumps(
+    arguments = parser.parse_args()
 
-            result.get("execution_log", []),
+    if arguments.list:
 
-            indent=2,
+        for thread in list_threads(LOCAL_USER.user_id):
+            print(thread["thread_id"], thread["title"])
 
-            default=str
+        return
 
-        ),
+    print("=" * 60)
+    print("AGENTIC AI ENTERPRISE ASSISTANT")
+    print("=" * 60)
 
-        encoding="utf-8"
-
+    thread_id = arguments.thread or create_thread(
+        LOCAL_USER.user_id
     )
 
-    return result
+    print("\nConversation:", thread_id)
+
+    # Finish anything left over from an earlier session.
+
+    for item in list_runs(LOCAL_USER, thread_id):
+
+        if item["status"] in {"queued", "running"}:
+            recover_run(LOCAL_USER, item["run_id"])
+
+        run = get_run(LOCAL_USER, item["run_id"])
+
+        if run["status"] == "awaiting_approval":
+
+            print("\nUnfinished question:", run["question"])
+
+            show_result(run)
+
+            if not review(run):
+                return
+
+    while True:
+
+        question = input(
+            "\nEnter your business question (Enter to quit): "
+        ).strip()
+
+        if not question:
+            return
+
+        run_id, _ = create_run(LOCAL_USER, thread_id, question)
+
+        execute_run(LOCAL_USER, run_id)
+
+        run = get_run(LOCAL_USER, run_id)
+
+        show_result(run)
+
+        if run["status"] == "awaiting_approval" and not review(run):
+            return
 
 
 if __name__ == "__main__":
 
-    print("=" * 60)
+    try:
 
-    print("AGENTIC AI ENTERPRISE ASSISTANT")
+        main()
 
-    print("=" * 60)
+    except (EOFError, KeyboardInterrupt):
 
-    question = input(
-        "\nEnter your business question: "
-    )
+        print("\nStopped. Your conversation is saved.")
 
-    result = run_agent(question)
+    except (AssistantError, ValueError) as error:
 
-    print("\nFINAL STATUS:")
-
-    print(result["status"])
-
-    print("\nFINAL ANSWER:")
-
-    print(result.get("final_answer"))
-
-    print("\nEXECUTION PLAN:")
-
-    print(
-        json.dumps(
-            result.get("plan", []),
-            indent=2
-        )
-    )
-
-    print("\nMCP TOOL CALLS:")
-
-    for call in result.get("tool_calls", []):
-
-        print(
-            f"- {call['tool']}: "
-            f"{call.get('code', call['status'])} "
-            f"({call['duration_ms']} ms, "
-            f"attempts: {call['attempts']})"
-        )
-
-    print("\nGENERATED FILES:")
-
-    print(result.get("files"))
-
-    files = result.get("files") or {}
-
-    if result.get("status") == "completed":
-
-        if files.get("pdf_path"):
-
-            print("PDF report generated")
-
-        if files.get("markdown_path"):
-
-            print("Markdown report generated")
-
-        print("Human review: pending")
-
-    if result.get("errors"):
-
-        print("\nRECORDED ERRORS:")
-
-        print(
-            json.dumps(
-                result["errors"],
-                indent=2
-            )
-        )
+        raise SystemExit(f"\n{error}")

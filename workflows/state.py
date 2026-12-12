@@ -27,7 +27,11 @@ class AgentTask(TypedDict):
 
 class EnterpriseState(TypedDict, total=False):
 
+    run_id: str
+
     question: str
+
+    preferences: list[str]
 
     plan: list[AgentTask]
 
@@ -54,6 +58,8 @@ class EnterpriseState(TypedDict, total=False):
     validation_attempts: int
 
     charts: list[str]
+
+    approval: dict
 
     files: dict
 

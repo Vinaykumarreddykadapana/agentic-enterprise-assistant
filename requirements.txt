@@ -41,3 +41,5 @@ langgraph
 langgraph-checkpoint
 langsmith
 tenacity
+langgraph-checkpoint-postgres
+psycopg-pool

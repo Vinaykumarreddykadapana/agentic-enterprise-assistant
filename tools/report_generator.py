@@ -1,6 +1,5 @@
 from pathlib import Path
-from datetime import datetime
-from uuid import uuid4
+from uuid import UUID
 from xml.sax.saxutils import escape
 
 from reportlab.platypus import (
@@ -28,8 +27,16 @@ def generate_report_files(
     report,
     validation,
     evidence,
+    approval,
     charts=None
 ):
+
+    """
+    Export an approved report.
+
+    File names come from the approval request, so repeating an
+    export replaces the same files instead of adding new ones.
+    """
 
     if not validation.get("approved"):
 
@@ -37,15 +44,15 @@ def generate_report_files(
             "Report failed automated validation"
         )
 
-    report_id = (
+    if not approval.get("reviewer"):
 
-        datetime.now().strftime("%Y%m%d_%H%M%S")
+        raise ValueError("Report has not been approved")
 
-        + "_"
+    # Also prevents any other text from reaching the path.
 
-        + uuid4().hex[:8]
+    report_id = str(UUID(approval["request_id"]))
 
-    )
+    status = f"Approved by {approval['reviewer']}."
 
     markdown_path = (
         REPORT_DIRECTORY / f"report_{report_id}.md"
@@ -100,8 +107,7 @@ def generate_report_files(
 
         f"# {report['title']}",
 
-        "Status: Automated validation passed; "
-        "human review pending."
+        f"Status: {status}"
 
     ]
 
@@ -130,8 +136,7 @@ def generate_report_files(
         Spacer(1, 12),
 
         Paragraph(
-            "Automated validation passed; "
-            "human review pending.",
+            escape(status),
             styles["Normal"]
         ),
 

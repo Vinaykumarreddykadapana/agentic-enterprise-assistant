@@ -1,3 +1,5 @@
+import os
+
 from typing import Literal
 
 from pydantic import Field
@@ -38,6 +40,18 @@ class Settings(BaseSettings):
     # ingested document (single-user local demo).
     MCP_ALLOWED_DOCUMENTS: str = ""
 
+    # Memory database: conversations, checkpoints, approvals
+    MEMORY_DATABASE_URL: str = ""
+    MEMORY_HISTORY_MESSAGES: int = Field(default=10, ge=0, le=50)
+    MEMORY_TOP_K: int = Field(default=3, ge=1, le=10)
+    MEMORY_MIN_SIMILARITY: float = Field(default=0.35, ge=-1, le=1)
+
+    # Identity for the local command line only
+    LOCAL_USER_ID: str = "local-developer"
+
+    # Show prompts and evidence to LangSmith when tracing is on.
+    LANGSMITH_SEND_CONTENT: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore"
@@ -45,3 +59,12 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+if not settings.LANGSMITH_SEND_CONTENT:
+
+    # Tracing may be enabled in the environment. Keep timings
+    # and token counts, but do not send business data.
+
+    os.environ["LANGSMITH_HIDE_INPUTS"] = "true"
+    os.environ["LANGSMITH_HIDE_OUTPUTS"] = "true"

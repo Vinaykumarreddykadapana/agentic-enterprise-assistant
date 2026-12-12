@@ -1,11 +1,14 @@
 from datetime import datetime, timezone
 from functools import wraps
+from uuid import uuid4
 
 from agents.supervisor import SupervisorAgent
 from agents.sql_agent import SQLAgent
 from agents.analytics_agent import AnalyticsAgent
 from agents.reporting_agent import ReportingAgent
 from agents.validation_agent import ValidationAgent
+
+from langgraph.types import interrupt
 
 from tools.chart_generator import generate_chart
 from tools.mcp_client import (
@@ -15,6 +18,7 @@ from tools.mcp_client import (
 )
 from tools.report_generator import generate_report_files
 
+from workflows.approval import keep_chart, report_digest
 from workflows.state import EnterpriseState
 
 
@@ -403,13 +407,18 @@ def research_node(state: EnterpriseState):
 
         documents = search_documents(
             task["instruction"],
+            # Unrelated questions score up to 0.31 against the
+            # current policies, and typical related ones above 0.44.
             min_similarity=0.4
         )
 
         if not documents:
 
-            raise ValueError(
-                "No relevant documents retrieved"
+            # Searching again would give the same result.
+
+            raise MCPToolError(
+                "NO_EVIDENCE",
+                "No company policy document matches this question"
             )
 
         evidence = {}
@@ -487,7 +496,7 @@ def analytics_node(state: EnterpriseState):
 
             chart_path = generate_chart(result)
 
-            charts.append(chart_path)
+            charts.append(keep_chart(chart_path))
 
         task_number = task["task_id"][1:]
 
@@ -527,7 +536,9 @@ def reporting_node(state: EnterpriseState):
 
             previous_report=state.get("report"),
 
-            validation_feedback=feedback
+            validation_feedback=feedback,
+
+            preferences=state.get("preferences", [])
 
         )
 
@@ -695,9 +706,120 @@ def validation_node(state: EnterpriseState):
         }
 
 
+def prepare_approval_node(state: EnterpriseState):
+
+    """Fix the draft's identity before anyone reviews it."""
+
+    return {
+
+        "approval": {
+            "request_id": str(uuid4()),
+            "digest": report_digest(state)
+        },
+
+        "status": "awaiting_approval",
+
+        "execution_log": log_event(
+            state,
+            "approval",
+            "waiting",
+            "Draft is ready for human review"
+        )
+
+    }
+
+
+def approval_node(state: EnterpriseState):
+
+    """
+    Wait for a reviewer.
+
+    This node runs again from the start when it resumes, so it
+    must not change anything before interrupt().
+    """
+
+    approval = state["approval"]
+
+    decision = interrupt(dict(approval))
+
+    reviewed = {
+        "request_id": decision.get("request_id"),
+        "digest": decision.get("digest")
+    }
+
+    if (
+        reviewed != approval
+        or not decision.get("reviewer")
+        or decision.get("decision") not in {
+            "approved", "rejected"
+        }
+    ):
+
+        return {
+
+            "status": "failed",
+
+            "errors": state.get("errors", []) + [
+                {
+                    "agent": "approval",
+                    "error": "The decision does not match the draft"
+                }
+            ]
+
+        }
+
+    return {
+
+        "approval": {
+            **approval,
+            "reviewer": decision["reviewer"]
+        },
+
+        "status": decision["decision"],
+
+        "execution_log": log_event(
+            state,
+            "approval",
+            decision["decision"],
+            f"Decision by {decision['reviewer']}"
+        )
+
+    }
+
+
+def rejected_node(state: EnterpriseState):
+
+    return {
+
+        "status": "rejected",
+
+        "files": {},
+
+        "final_answer":
+            "The reviewer rejected the draft. "
+            "No report was exported."
+
+    }
+
+
 def finalise_node(state: EnterpriseState):
 
     try:
+
+        if state["status"] != "approved":
+
+            raise ValueError(
+                "Report has not been approved"
+            )
+
+        # The draft, evidence and charts must be exactly what
+        # the reviewer saw.
+
+        if report_digest(state) != state["approval"]["digest"]:
+
+            raise ValueError(
+                "Report changed after it was reviewed"
+            )
 
         if not state["validation"]["approved"]:
 
@@ -712,6 +834,8 @@ def finalise_node(state: EnterpriseState):
             validation=state["validation"],
 
             evidence=state["evidence"],
+
+            approval=state["approval"],
 
             charts=state.get("charts", [])
 
@@ -731,7 +855,7 @@ def finalise_node(state: EnterpriseState):
                 state,
                 "finalise",
                 "completed",
-                "Report exported for human review"
+                "Approved report exported"
             )
 
         }
@@ -741,6 +865,8 @@ def finalise_node(state: EnterpriseState):
         return {
 
             "status": "failed",
+
+            "files": {},
 
             "final_answer": "Report export failed.",
 

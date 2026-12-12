@@ -14,8 +14,6 @@ from tools.mcp_client import search_documents
 
 from tools.chart_generator import generate_chart
 
-from tools.report_generator import generate_report_files
-
 
 def run_workflow():
 
@@ -46,7 +44,7 @@ def run_workflow():
 
     evidence["A1"] = analytics
 
-    chart_path = generate_chart(analytics)
+    generate_chart(analytics)
 
     print("Analytics completed")
 
@@ -110,7 +108,7 @@ def run_workflow():
     )
 
 
-    print("\nSTEP 6: Report Export")
+    print("\nSTEP 6: Review")
 
     if not validation["approved"]:
 
@@ -128,29 +126,15 @@ def run_workflow():
 
         }
 
-    files = generate_report_files(
-
-        report=report,
-
-        validation=validation,
-
-        evidence=evidence,
-
-        charts=[chart_path]
-
-    )
-
-    print("Report files generated:", files)
+    print("Draft ready. Use workflows.run_agent to approve it.")
 
     return {
 
-        "status": "completed",
+        "status": "awaiting_approval",
 
         "report": report,
 
-        "validation": validation,
-
-        "files": files
+        "validation": validation
 
     }
 

@@ -1,7 +1,5 @@
 from langgraph.graph import StateGraph, START, END
 
-from langgraph.checkpoint.memory import InMemorySaver
-
 from workflows.state import EnterpriseState
 
 from workflows.nodes import (
@@ -20,7 +18,13 @@ from workflows.nodes import (
 
     validation_node,
 
+    prepare_approval_node,
+
+    approval_node,
+
     finalise_node,
+
+    rejected_node,
 
     failure_node
 
@@ -34,12 +38,21 @@ from workflows.routing import (
 
     route_reporting,
 
-    route_validation
+    route_validation,
+
+    route_approval
 
 )
 
 
 def build_graph(checkpointer=None):
+
+    """
+    Build the workflow.
+
+    The approval step pauses the graph, so a checkpointer is
+    required to run a report to completion.
+    """
 
     builder = StateGraph(EnterpriseState)
 
@@ -74,7 +87,19 @@ def build_graph(checkpointer=None):
     )
 
     builder.add_node(
+        "prepare_approval", prepare_approval_node
+    )
+
+    builder.add_node(
+        "approval", approval_node
+    )
+
+    builder.add_node(
         "finalise", finalise_node
+    )
+
+    builder.add_node(
+        "rejected", rejected_node
     )
 
     builder.add_node(
@@ -175,9 +200,33 @@ def build_graph(checkpointer=None):
 
         {
 
-            "finalise": "finalise",
+            "prepare_approval": "prepare_approval",
 
             "reporting": "reporting",
+
+            "failure": "failure"
+
+        }
+
+    )
+
+    # Nothing is exported until a person approves the draft.
+
+    builder.add_edge(
+        "prepare_approval", "approval"
+    )
+
+    builder.add_conditional_edges(
+
+        "approval",
+
+        route_approval,
+
+        {
+
+            "finalise": "finalise",
+
+            "rejected": "rejected",
 
             "failure": "failure"
 
@@ -190,16 +239,13 @@ def build_graph(checkpointer=None):
     )
 
     builder.add_edge(
+        "rejected", END
+    )
+
+    builder.add_edge(
         "failure", END
     )
 
     return builder.compile(
         checkpointer=checkpointer
     )
-
-
-memory = InMemorySaver()
-
-enterprise_graph = build_graph(
-    checkpointer=memory
-)

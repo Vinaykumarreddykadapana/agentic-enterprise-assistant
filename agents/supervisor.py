@@ -68,6 +68,10 @@ AVAILABLE AGENTS:
    - Retrieve company policies.
    - Search enterprise documents.
    - Find approval requirements and procedures.
+   - Policies exist for customer retention, refunds,
+     support SLA, escalation and data privacy. Name the
+     matching policy in the instruction. Churn and customer
+     segments belong to the customer retention policy.
 
 3. Analytics Agent
    - Calculate business KPIs.

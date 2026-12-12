@@ -62,7 +62,7 @@ def route_validation(state: EnterpriseState):
 
     if state["status"] == "validated":
 
-        return "finalise"
+        return "prepare_approval"
 
     if (
         state.get("validation_attempts", 0)
@@ -72,3 +72,11 @@ def route_validation(state: EnterpriseState):
         return "reporting"
 
     return "failure"
+
+
+def route_approval(state: EnterpriseState):
+
+    return {
+        "approved": "finalise",
+        "rejected": "rejected"
+    }.get(state["status"], "failure")
