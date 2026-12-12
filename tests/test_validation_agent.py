@@ -133,6 +133,31 @@ def test_numbers_must_appear_in_evidence():
     }, evidence)) == 2
 
 
+def test_percentages_must_be_percentages_in_evidence():
+
+    evidence = {"A1": {
+        "analysis_type": "support",
+        "most_unresolved_category_tickets": 918,
+        "category_breakdown": [{
+            "avg_resolution_hours": "36.44",
+            "share_of_unresolved": 17.26
+        }]
+    }}
+
+    def validate(text):
+
+        return ValidationAgent().validate_numbers(
+            {"key_findings": [text]}, evidence
+        )
+
+    assert validate("918 tickets, 17.26%, 36.44 hours [A1].") == []
+
+    # The hours exist in the evidence, but not as a share.
+
+    for text in ("36.44% of tickets", "36.44 percent of tickets"):
+        assert "not a percentage" in validate(text)[0]
+
+
 def review_with(monkeypatch, verdicts):
 
     result = validation_agent.ValidationResult(reviews=[
@@ -203,3 +228,23 @@ def test_policy_statement_must_cite_the_policy():
         "Internet Outage has fewer total tickets "
         "than Billing Issue [A2]."
     ) == []
+
+
+def test_customer_is_not_called_a_contract():
+
+    evidence = {"A1": {
+        "analysis_type": "churn_risk",
+        "highest_risk": [{"customer_id": "5150-ITWWB"}]
+    }}
+
+    def validate(text):
+
+        return ValidationAgent().validate_numbers(
+            {"key_findings": [text]}, evidence
+        )
+
+    [issue] = validate("The top contract is '5150-ITWWB' [A1].")
+
+    assert "is a customer" in issue
+
+    assert validate("The top customer is 5150-ITWWB [A1].") == []

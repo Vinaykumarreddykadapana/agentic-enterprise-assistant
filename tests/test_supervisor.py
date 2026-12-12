@@ -201,3 +201,21 @@ def test_same_analysis_is_planned_once(monkeypatch):
     result = supervisor.SupervisorAgent().run("Analyse churn")
 
     assert len(result["plan"]) == 1
+
+
+def test_planned_writes_are_sent_back(monkeypatch):
+
+    write = [*VALID, {
+        "agent": "sql",
+        "instruction": "Update the status of these customers"
+    }]
+
+    requests = planner(monkeypatch, [write, VALID])
+
+    result = supervisor.SupervisorAgent().run("What should we do?")
+
+    assert [task["agent"] for task in result["plan"]] == [
+        "analytics"
+    ]
+
+    assert "changes data" in requests[1]

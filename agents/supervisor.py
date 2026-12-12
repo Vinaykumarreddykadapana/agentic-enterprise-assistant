@@ -1,4 +1,6 @@
 
+import re
+
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -9,6 +11,11 @@ from config.llm import get_llm
 
 
 MAX_PLAN_ATTEMPTS = 3
+
+WRITE_INSTRUCTION = re.compile(
+    r"\s*(update|delete|insert|remove|drop|truncate|alter|modify)\b",
+    re.IGNORECASE
+)
 
 
 # --------------------------------------------------
@@ -214,6 +221,19 @@ class SupervisorAgent:
 
                 raise ValueError(
                     "Empty task instruction"
+                )
+
+            # The SQL role is read-only, so this could never run.
+
+            if task.agent == "sql" and WRITE_INSTRUCTION.match(
+                task.instruction
+            ):
+
+                raise ValueError(
+                    "A task changes data, which is not possible. "
+                    "If the user asked for that change, set "
+                    "supported to false. If not, leave the "
+                    "task out"
                 )
 
             if task.agent == "analytics":

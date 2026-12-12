@@ -50,6 +50,11 @@ def test_support_analysis():
         most_unresolved["unresolved_tickets"]
     )
 
+    assert abs(sum(
+        row["share_of_unresolved"]
+        for row in result["category_breakdown"]
+    ) - 100) < 0.1
+
 
 def test_escalation_analysis():
 

@@ -96,7 +96,8 @@ RULES:
    Evidence of type churn_risk or sentiment is a model
    prediction. Say "predicted" and never present it as a
    certain outcome. Do not list individual probabilities
-   unless the request asks for customers.
+   unless the request asks for customers. An ID such as
+   1234-ABCDE is a customer, never a contract.
 
    Use only evidence directly relevant to the request.
    Do not add recommendations about unrelated policies.
@@ -303,11 +304,11 @@ class ReportingAgent:
                 citation
             )
 
-            if not match:
+            # A description without an ID cites nothing. The IDs
+            # used in the text are checked below.
 
-                raise ValueError(
-                    f"Invalid citation format: {citation}"
-                )
+            if not match:
+                continue
 
             citation_id = match.group(1)
 

@@ -1,7 +1,9 @@
+import pytest
+
 from agents import reporting_agent
 
 
-def test_inline_citations_are_added_to_citation_registry(monkeypatch):
+def run_with(monkeypatch, summary, citations):
     class StructuredOutput:
         def with_structured_output(self, _):
             return object()
@@ -10,11 +12,11 @@ def test_inline_citations_are_added_to_citation_registry(monkeypatch):
         def invoke(self, _):
             return reporting_agent.ReportContent(
                 title="Churn",
-                executive_summary="Churn was elevated [A1].",
+                executive_summary=summary,
                 key_findings=["The rate was 20% [A1]."],
                 recommendations=["Review the result [A1]."],
                 limitations=[],
-                citations=[],
+                citations=citations,
             )
 
     class Prompt:
@@ -28,12 +30,26 @@ def test_inline_citations_are_added_to_citation_registry(monkeypatch):
     )
     monkeypatch.setattr(reporting_agent, "REPORT_PROMPT", Prompt())
 
-    report = reporting_agent.ReportingAgent().run(
+    return reporting_agent.ReportingAgent().run(
         question="Summarize churn.",
         evidence={"A1": {"analysis_type": "churn"}},
     )
 
-    assert report["citations"] == ["A1"]
+
+def test_inline_citations_are_added_to_citation_registry(monkeypatch):
+    for citations in ([], ["Data source: enterprise.customers"]):
+        report = run_with(
+            monkeypatch, "Churn was elevated [A1].", citations
+        )
+        assert report["citations"] == ["A1"]
+
+
+def test_unknown_citations_are_refused(monkeypatch):
+    with pytest.raises(ValueError, match="Unknown evidence"):
+        run_with(monkeypatch, "Churn was elevated [A1].", ["S99"])
+
+    with pytest.raises(ValueError, match="Invalid inline"):
+        run_with(monkeypatch, "Churn was elevated [S99].", [])
 
 
 def test_grouped_citations_are_split():

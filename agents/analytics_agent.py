@@ -188,6 +188,13 @@ class AnalyticsAgent:
             df["unresolved_tickets"].sum()
         )
 
+        # Reports may only use numbers that appear in the evidence,
+        # so calculate each category's share here.
+
+        df["share_of_unresolved"] = (
+            df["unresolved_tickets"] / max(unresolved, 1) * 100
+        ).round(2)
+
         # Rows are sorted by total tickets, so the first row is
         # not necessarily the one with the most unresolved.
 
@@ -217,6 +224,9 @@ class AnalyticsAgent:
 
             "most_unresolved_category_tickets":
                 int(most_unresolved["unresolved_tickets"]),
+
+            "most_unresolved_category_share_of_unresolved":
+                float(most_unresolved["share_of_unresolved"]),
 
             "category_breakdown":
                 df.to_dict(orient="records"),

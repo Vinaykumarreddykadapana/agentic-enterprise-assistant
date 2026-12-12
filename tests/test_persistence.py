@@ -9,11 +9,13 @@ import sys
 import threading
 
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
 import pytest
 
+from langchain_core.runnables import RunnableLambda
 from psycopg import sql
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -21,7 +23,11 @@ from sqlalchemy.exc import DBAPIError
 
 from config.settings import settings
 
-from memory import conversation, persistent_memory
+from memory import (
+    context_manager,
+    conversation,
+    persistent_memory
+)
 from memory.connection import execute, fetch_all, get_pool
 from memory.security import (
     ConflictError,
@@ -647,3 +653,45 @@ def test_databases_are_separate():
                 connection.execute(text("SELECT 1"))
 
         engine.dispose()
+
+
+@pytest.mark.parametrize("rewritten, expected", [
+    ("Classify 'It is slow'", 'Classify "It is slow"'),
+    ('Please classify "It is slow"', 'Please classify "It is slow"')
+])
+def test_follow_up_keeps_quoted_text(
+    monkeypatch, rewritten, expected
+):
+
+    model = RunnableLambda(
+        lambda _: context_manager.StandaloneQuestion(
+            question=rewritten
+        )
+    )
+
+    monkeypatch.setattr(
+        context_manager, "get_llm",
+        lambda: SimpleNamespace(
+            with_structured_output=lambda _: model
+        )
+    )
+
+    history = [{"role": "user", "content": "Hello"}]
+
+    assert context_manager.resolve_question(
+        'Classify "It is slow"', history
+    ) == expected
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("What actions should we take for that segment?", True),
+    ("And for two year contracts?", True),
+    ("Two year contracts?", True),
+    ("Which support category has the most unresolved tickets?",
+     False),
+    ("What does our refund policy say about manager approval?",
+     False)
+])
+def test_only_follow_ups_are_rewritten(question, expected):
+
+    assert context_manager.needs_context(question) is expected

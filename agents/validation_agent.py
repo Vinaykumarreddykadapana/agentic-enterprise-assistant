@@ -113,6 +113,48 @@ def evidence_numbers(value):
     return numbers
 
 
+CUSTOMER_AS_CONTRACT = re.compile(
+    r"\bcontract(?: type)?(?: is)?(?: the)?\s+['\"]?(\d{4}-[A-Z]{5})\b"
+)
+
+PERCENTAGE_FIELD = re.compile(
+    r"rate|share|percent|probability|threshold|confidence"
+)
+
+
+def evidence_percentages(evidence):
+
+    """
+    Return the numbers that may be written as a percentage.
+
+    Analysis fields have known names, so hours and counts are left
+    out. Documents and SQL columns are free text: allow them all.
+    """
+
+    def find(value):
+
+        if isinstance(value, dict):
+
+            return set().union(*(
+                evidence_numbers(item)
+                if PERCENTAGE_FIELD.search(key) else find(item)
+                for key, item in value.items()
+                if key not in NON_EVIDENCE_FIELDS
+            ))
+
+        if isinstance(value, (list, tuple)):
+            return set().union(*(find(item) for item in value))
+
+        return set()
+
+    return set().union(*(
+        find(item)
+        if isinstance(item, dict) and "analysis_type" in item
+        else evidence_numbers(item)
+        for item in evidence.values()
+    ))
+
+
 def content_stems(value):
 
     """Return shortened content words, so plurals still match."""
@@ -679,15 +721,19 @@ class ValidationAgent:
 
         """Every number in the report must be in the evidence."""
 
-        supported = evidence_numbers(evidence)
+        def with_ratios(numbers):
 
-        # A ratio such as 0.70 may be written as 70%.
+            # A ratio such as 0.70 may be written as 70%.
 
-        supported |= {
-            round(number * 100, 6)
-            for number in supported
-            if 0 < number < 1
-        }
+            return numbers | {
+                round(number * 100, 6)
+                for number in numbers
+                if 0 < number < 1
+            }
+
+        supported = with_ratios(evidence_numbers(evidence))
+
+        percentages = with_ratios(evidence_percentages(evidence))
 
         issues = []
 
@@ -705,6 +751,15 @@ class ValidationAgent:
                 value if isinstance(value, list) else [value]
             ):
 
+                for customer in CUSTOMER_AS_CONTRACT.findall(
+                    str(text)
+                ):
+
+                    issues.append(
+                        f"{customer} in {field} is a customer, "
+                        f"not a contract"
+                    )
+
                 # Ignore list numbering such as "1. ".
 
                 text = re.sub(r"^\s*\d+[.)]\s+", "", str(text))
@@ -718,6 +773,20 @@ class ValidationAgent:
                         issues.append(
                             f"Number {written} in {field} does "
                             f"not appear in the evidence"
+                        )
+
+                    elif (
+                        number not in percentages
+                        and re.search(
+                            rf"(?<![\d.,]){re.escape(written)}"
+                            r"\s*(?:%|per\s?cent)",
+                            text, re.IGNORECASE
+                        )
+                    ):
+
+                        issues.append(
+                            f"{written} in {field} is not a "
+                            f"percentage in the evidence"
                         )
 
         return issues
