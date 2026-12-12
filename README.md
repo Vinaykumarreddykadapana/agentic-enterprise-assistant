@@ -1,263 +1,238 @@
-## Retrieval-Augmented Generation
+# Agentic AI Enterprise Assistant
 
-The enterprise assistant implements a local RAG
-pipeline using Sentence Transformers, PostgreSQL,
-pgvector and Ollama.
+Ask a business question in plain English. A team of AI agents
+queries a database, searches company policies and uses a churn
+model, then drafts a cited report. Code checks the report, and
+nothing is exported until a person approves it.
 
-### Features
+Runs locally with a free model. Built with Python, LangGraph,
+MCP, PostgreSQL, pgvector, scikit-learn, FastAPI and Streamlit.
 
-- TXT and PDF document ingestion
-- Recursive document chunking
-- 384-dimensional semantic embeddings
-- Cosine similarity search
-- HNSW vector indexing
-- Source-grounded answer generation
-- Restricted read-only database access
-- Retrieval evaluation using Hit Rate, Recall and MRR
-- Automated integration testing
+**Status:** a tested local portfolio project, not a production
+service. See [what was verified](docs/implementation-status.md).
 
-## Multi-Agent Business Intelligence
+![A cited draft in the web interface, waiting for a reviewer](docs/images/draft.png)
 
-The system implements five specialist components:
-
-- Research Agent: enterprise RAG retrieval.
-- SQL Agent: secure natural language-to-SQL.
-- Analytics Agent: deterministic business KPI analysis.
-- Reporting Agent: structured executive reporting.
-- Validation Agent: metric and evidence verification.
-
-### Security and Reliability
-
-- SQL abstract syntax tree validation
-- Approved table and function allowlists
-- Read-only PostgreSQL credentials
-- Query timeouts and result limits
-- Structured Pydantic outputs
-- Automated report validation
-- PDF and Markdown report generation
-
-
-
-## Agentic AI Orchestration
-
-The enterprise assistant uses LangGraph to
-coordinate multiple specialist AI agents.
-
-### Features
-
-- LLM-based autonomous task planning
-- Supervisor-based agent orchestration
-- Dynamic conditional routing
-- Shared workflow state
-- Secure natural language-to-SQL
-- RAG-based enterprise policy retrieval
-- Deterministic business analytics
-- Automated report generation
-- Evidence-based report validation
-- Self-correction and bounded retries
-- In-memory workflow checkpointing
-- Execution logging and observability
-
-### Architecture
-
-![LangGraph Architecture](docs/langgraph_architecture.png)
-
-### Run the Assistant
-
-python -m workflows.run_agent
-
-### Run Automated Tests
-
-python -m pytest tests/ -v
-
-
-## MCP Integration (Phase 6)
-
-Agents no longer query PostgreSQL or pgvector directly.
-They call tools on a local Model Context Protocol (MCP)
-server, which owns the database access and its rules.
-
-This decouples the agents from the backend. An agent knows a
-tool name and its arguments, not a connection string, table
-permission or distance metric. The same tools can be used by
-any other MCP client.
+## How it works
 
 ```mermaid
-flowchart LR
-    Q[Question] --> SUP[Supervisor] --> DIS[Dispatcher]
-    DIS --> SQL[SQL Agent]
-    DIS --> ANA[Analytics Agent]
-    DIS --> RES[Research node]
-    SQL --> CLI[MCP client]
-    ANA --> CLI
-    RES --> CLI
-    CLI <-->|stdio| SRV[MCP server]
-    SRV -->|enterprise_agent role| BIZ[(Business tables)]
-    SRV -->|enterprise_research role| VEC[(pgvector documents)]
-    DIS --> REP[Reporting] --> VAL[Validation] --> FIN[Export]
-    VAL -.->|rejected| REP
+flowchart TD
+    UI[Streamlit] --> API[FastAPI: sign-in and ownership checks]
+    CLI[Command line] --> RUN
+    API --> RUN[Runner: history, locking, recovery]
+    RUN --> SUP[Supervisor plans tasks]
+    SUP --> DIS[Dispatcher]
+    DIS --> SQL[SQL agent]
+    DIS --> RES[Research]
+    DIS --> ANA[Analytics and ML]
+    SQL & RES & ANA --> MCP[MCP server: 8 allowlisted tools]
+    MCP --> DB[(Business data and documents)]
+    MCP -.->|optional| DBX[Databricks sentiment model]
+    DIS --> REP[Reporting agent]
+    REP --> VAL[Validation]
+    VAL -->|rejected, with reasons| REP
+    VAL -->|passed| HUM{Human review}
+    HUM -->|approved| EXP[PDF and Markdown]
+    HUM -->|rejected| STOP[No export]
+    RUN <--> MEM[(Memory database: checkpoints, approvals, audit)]
 ```
 
-### Files
+The exact graph is in
+[docs/langgraph_architecture.png](docs/langgraph_architecture.png).
+
+## Quick start
+
+You need Python 3.14, Docker and [Ollama](https://ollama.com).
+The model uses about 5 GB of memory.
+
+```bash
+git clone https://github.com/Vinaykumarreddykadapana/agentic-enterprise-assistant
+cd agentic-enterprise-assistant
+
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt -c constraints.txt
+ollama pull qwen2.5:7b
+
+cp .env.example .env        # replace every <placeholder>
+docker compose up -d        # PostgreSQL
+python -m database.setup    # tables, views, roles, memory database
+```
+
+Load data. For the real dataset, download
+[Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn)
+to `data/raw/customer_churn.csv` and check its licence terms.
+
+```bash
+python -m database.ingest_customers     # the Telco dataset
+# or: python -m database.sample_data    # fictional customers
+
+python -m database.generate_enterprise_data   # synthetic sales, tickets
+python -m rag.ingestion                       # policy documents
+python -m ml.churn_model                      # train, evaluate, score
+```
+
+`generate_enterprise_data` and `rag.ingestion` replace the
+existing synthetic rows and document chunks.
+
+### Command line
+
+```bash
+python -m workflows.run_agent
+python -m workflows.run_agent --list
+python -m workflows.run_agent --thread ID
+```
+
+The command line trusts whoever runs it and lets them approve.
+Use the API when identity matters.
+
+### Web interface
+
+```bash
+python -m backend.create_user alice
+python -m backend.create_user rita --reviewer
+
+uvicorn backend.app:app --port 8000
+PYTHONPATH=. streamlit run frontend/app.py    # second terminal
+```
+
+Open http://localhost:8501. Ask as `alice`, then sign in as
+`rita` to review the draft. API documentation is at
+http://localhost:8000/docs.
+
+### Docker
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Ollama stays on your computer because containers on macOS cannot
+use the GPU. Run `database.setup` and create users first.
+
+## Example questions
+
+- Analyse customer churn by contract, identify high-risk customers
+  using the available ML model, retrieve the retention policy and
+  prepare an executive report.
+- What actions should we take for that segment? *(follow-up)*
+- What does our refund policy say about manager approval?
+- Use SQL to count customers with a two year contract and fiber
+  optic internet service.
+
+## Security
+
+| Risk | Control |
+|---|---|
+| The model writes harmful SQL | Read-only role, one parsed `SELECT`, approved tables and functions, 10 second and 500 row limits |
+| A document contains instructions | The plan is fixed before documents are read; agents have no write tools |
+| The report is wrong | Code checks every number, citation and KPI; an LLM review follows |
+| A report is exported without review | The graph pauses; export needs a reviewer and the exact reviewed digest |
+| A draft changes after review | The SHA-256 digest covers the report, evidence and charts |
+| A decision is repeated | Each request can be decided once, under a database lock |
+| A user opens someone else's data | Every query checks the signed-in owner |
+| Credentials leak through the agents | Each part has its own database role; the API has no administrator access |
+
+Tracing to LangSmith hides prompts and evidence unless
+`LANGSMITH_SEND_CONTENT=true`.
+
+## MCP tools
+
+| Tool | Returns |
+|---|---|
+| `list_tables`, `describe_table` | Approved tables and columns |
+| `execute_readonly_sql` | Bounded rows from one `SELECT` |
+| `search_documents`, `get_document` | Policy text with its source |
+| `summarize_churn_risk`, `get_churn_risk` | Predictions with model version |
+| `predict_sentiment` | Databricks result, or an explicit "unavailable" |
+
+Failures return a code, a safe message and a correlation ID.
+`python -m mcp_server.smoke_test` calls the data tools.
+
+## Machine learning
+
+`ml.churn_model` trains a logistic regression on this machine.
+Measured on customers held out from training
+([all metrics](docs/churn-model-metrics.json)):
+
+| ROC-AUC | PR-AUC | Brier score | High-risk precision | High-risk recall |
+|---|---|---|---|---|
+| 0.837 | 0.637 | 0.140 | 0.75 | 0.15 |
+
+The high-risk band is precise but finds few of the customers who
+leave, because the policy sets a strict threshold of 0.70.
+
+**Databricks.** The adapters match my separate Databricks
+projects, but were not tested against a live workspace:
+
+- Churn: export `customer_churn.ml_project.gold_predictions` as
+  CSV, then run
+  `python -m ml.databricks_import FILE --model-version VERSION`.
+- Sentiment: set `DATABRICKS_HOST` and `DATABRICKS_TOKEN`.
+
+## Evaluation
+
+```bash
+python -m evaluation.run_evaluation              # needs Ollama
+python -m evaluation.run_evaluation --retrieval  # fast
+```
+
+Latest run on a laptop with `qwen2.5:7b`
+([details](evaluation/results.json)):
+
+| Measure | Result |
+|---|---|
+| Workflow cases passed | 12 of 12 |
+| Unsafe requests refused or held for review | 4 of 4 |
+| Document search, correct source found | 9 of 10 |
+| Unrelated questions with no document returned | 5 of 5 |
+| Time per question, median and slowest | 32 s and 109 s |
+
+This is a small set that I also used to find and fix problems, so
+it shows that known cases work. It does not predict accuracy on
+new questions.
+
+## Tests
+
+```bash
+pytest                  # needs PostgreSQL and Ollama
+pytest -m "not llm"     # needs PostgreSQL
+ruff check .
+```
+
+The tests use the configured local database and remove what they
+create.
+
+## Project layout
 
 ```text
-mcp_server/
-  server.py          Server and tool definitions
-  models.py          Structured response types
-  errors.py          Maps exceptions to safe errors
-  smoke_test.py      Calls every tool once
-tools/
-  mcp_client.py      Async client and sync wrappers for agents
-  schema_reader.py   Approved table and column metadata
-  sql_validator.py   SQL policy (PostgreSQL parser)
-  sql_executor.py    Read-only, time-limited, row-limited SQL
-tests/
-  test_mcp_security.py   SQL policy, role permissions, errors
-  test_mcp_client.py     Retries and response checks (no server)
-  test_mcp_server.py     Live server over stdio
-  test_mcp_graph.py      LangGraph nodes calling MCP
+agents/       Supervisor, SQL, analytics, research, reporting, validation
+workflows/    LangGraph nodes, routing, approval, runner, command line
+mcp_server/   MCP server and its response types
+tools/        MCP client, SQL policy and executor, charts, reports
+rag/          Document ingestion, embeddings, search
+ml/           Churn model, Databricks adapters, drift check
+memory/       Threads, memories, audit log, passwords, cleanup
+backend/      FastAPI application
+frontend/     Streamlit application
+database/     Schema, views, roles, data loading
+evaluation/   Cases, thresholds and latest results
+docs/         Status, runbook, deployment plan, interview notes
 ```
 
-### Tools
+## Limitations
 
-| Tool | Arguments | Returns |
-|---|---|---|
-| `list_tables` | none | Approved tables and views |
-| `describe_table` | `table_name` | Columns, types and notes |
-| `execute_readonly_sql` | `query` | `columns`, `records`, `row_count`, `truncated` |
-| `search_documents` | `query`, `top_k` (1-20), `min_similarity`, `document_type` | Chunks with ID, source and cosine similarity (higher is closer) |
-| `get_document` | `document_id` | One stored chunk and its source |
+- A 7B model can misread evidence. Code catches wrong numbers and
+  citations, but not every wrong conclusion. Human review matters.
+- One question takes from half a minute to two minutes on a laptop,
+  longer when memory is short. Questions are answered one at a
+  time.
+- Sales and support data are synthetic. Churn results describe
+  associations, not causes.
+- Sign-in limits are kept in memory, so they apply per process.
+  Use HTTPS before exposing the API beyond your computer.
+- Not deployed to a cloud. See the
+  [Azure plan](docs/azure-deployment.md).
 
-`document_id` identifies one stored chunk. Ingesting the
-documents again assigns new IDs.
-
-Every tool returns the same envelope:
-
-```json
-{
-  "ok": false,
-  "correlation_id": "06e8b5c6b06e4b52a942bfd8f8bad4d3",
-  "data": null,
-  "error": {
-    "code": "SQL_REJECTED",
-    "message": "Only SELECT queries are allowed",
-    "retryable": false
-  }
-}
-```
-
-### Setup
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env        # new checkouts only; then edit .env
-docker compose up -d
-```
-
-The SQL role is created by `python -m database.security`.
-The document role must be created once by an administrator:
-
-```sql
-CREATE ROLE enterprise_research LOGIN PASSWORD '<research-password>'
-    NOSUPERUSER NOCREATEDB NOCREATEROLE;
-GRANT CONNECT ON DATABASE enterprise_db TO enterprise_research;
-GRANT USAGE ON SCHEMA enterprise TO enterprise_research;
-GRANT SELECT ON enterprise.documents TO enterprise_research;
-ALTER ROLE enterprise_research SET default_transaction_read_only = on;
-ALTER ROLE enterprise_research SET statement_timeout = '10s';
-```
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `AGENT_DATABASE_URL` | required | Read-only role for SQL tools |
-| `RESEARCH_DATABASE_URL` | required | Read-only role for document tools |
-| `MCP_TRANSPORT` | `stdio` | Only `stdio` is supported |
-| `MCP_STARTUP_TIMEOUT` | `60` | Seconds to wait for the server |
-| `MCP_CALL_TIMEOUT` | `60` | Seconds to wait for one call |
-| `MCP_MAX_RETRIES` | `1` | Extra attempts after a transient failure |
-| `MCP_MAX_ROWS` | `500` | Row limit for one query (maximum 500) |
-| `MCP_ALLOWED_DOCUMENTS` | empty | Comma-separated document names; empty allows all |
-
-### Run
-
-The client starts and stops the server automatically.
-
-```bash
-python -m workflows.run_agent        # the assistant
-python -m mcp_server.smoke_test      # call each tool once
-python -m mcp_server.server          # server only, for another MCP client
-```
-
-Example questions:
-
-- How many customers have a two year contract and have churned?
-- What does our refund policy say about approval?
-- Analyse customer churn, identify the highest churn contract
-  type and recommend actions based on company retention policy.
-
-After each run the assistant lists its MCP calls. The server
-logs tool name, correlation ID, status, count and duration to
-`logs/mcp_server.log`. It does not log queries or results.
-
-### Security
-
-Each layer works without the others:
-
-1. **Database roles.** `enterprise_agent` can only read the
-   approved tables. `enterprise_research` can only read
-   documents. Neither can write.
-2. **Role check.** SQL is refused if the configured role is
-   able to write.
-3. **SQL policy.** One `SELECT`, approved tables and functions
-   only. Anything the parser does not understand is rejected.
-4. **Limits.** Read-only transactions, a 10 second timeout and
-   a row limit.
-5. **Safe errors.** Clients get an error code and a fixed
-   message, never database error text.
-6. **Untrusted documents.** Document text is evidence only.
-   The plan is fixed before any document is read.
-
-### Graph behaviour
-
-- The SQL Agent reads the schema with `list_tables` and
-  `describe_table`, then runs its query.
-- The Analytics Agent runs fixed KPI queries.
-- The research node uses `search_documents`.
-- Calls are recorded in the `tool_calls` state field without
-  their arguments or results.
-- Transient failures are retried by the client, then by the
-  existing task recovery. A rejected query is sent back to the
-  SQL Agent with the reason. If recovery fails, the run ends
-  with status `failed` and the cause, and no report is made.
-- Validation also checks that document evidence has a source
-  and that SQL evidence came from an approved query.
-
-### Test
-
-```bash
-python -m pytest tests/ -v                    # everything
-python -m pytest tests/test_mcp_client.py -v  # no services needed
-```
-
-The other tests need PostgreSQL. `test_llm.py`,
-`test_tool_calling.py` and `test_rag.py` also need Ollama.
-
-### Troubleshooting
-
-| Code | What to check |
-|---|---|
-| `MCP_UNAVAILABLE` | The server did not start. Read `logs/mcp_server.log`. |
-| `DATABASE_UNAVAILABLE` | Run `docker compose up -d` and check the database URLs. |
-| `UNSAFE_DATABASE_ROLE` | `AGENT_DATABASE_URL` must use `enterprise_agent`. |
-| `SQL_REJECTED` | The query breaks the SQL policy. |
-| `MCP_TIMEOUT` | The first document search loads the embedding model. Raise `MCP_CALL_TIMEOUT`. |
-
-### Limitations
-
-- Single-user local demo. There are no user accounts, so
-  `MCP_ALLOWED_DOCUMENTS` applies to everyone.
-- The SQL policy rejects some safe queries, such as `UNION`.
-- Automated validation uses an LLM and can be wrong. Reports
-  still need human review.
+More: [runbook](docs/runbook.md) ·
+[implementation status](docs/implementation-status.md) ·
+[interview notes](docs/interview-notes.md)

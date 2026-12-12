@@ -12,16 +12,23 @@ graph TD;
 	analytics(analytics)
 	reporting(reporting)
 	validation(validation)
+	prepare_approval(prepare_approval)
+	approval(approval)
 	finalise(finalise)
+	rejected(rejected)
 	failure(failure)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> supervisor;
 	analytics --> dispatcher;
+	approval -.-> failure;
+	approval -.-> finalise;
+	approval -.-> rejected;
 	dispatcher -.-> analytics;
 	dispatcher -.-> failure;
 	dispatcher -.-> reporting;
 	dispatcher -.-> research;
 	dispatcher -.-> sql;
+	prepare_approval --> approval;
 	reporting -.-> failure;
 	reporting -.-> validation;
 	research --> dispatcher;
@@ -30,10 +37,11 @@ graph TD;
 	supervisor -.-> dispatcher;
 	supervisor -.-> failure;
 	validation -.-> failure;
-	validation -.-> finalise;
+	validation -.-> prepare_approval;
 	validation -.-> reporting;
 	failure --> __end__;
 	finalise --> __end__;
+	rejected --> __end__;
 	reporting -.-> reporting;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
