@@ -27,3 +27,8 @@ httpx
 
 pytest
 pytest-asyncio
+
+
+sentence-transformers
+langchain-text-splitters
+pypdf

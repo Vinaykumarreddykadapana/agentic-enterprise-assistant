@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = ""
     AGENT_DB_PASSWORD: str = ""
     AGENT_DATABASE_URL: str = ""
+    RESEARCH_DATABASE_URL: str = ""
 
     APP_NAME: str = "Agentic Enterprise Assistant"
     APP_ENV: str = "development"
