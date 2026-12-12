@@ -1,0 +1,68 @@
+[
+  {
+    "timestamp": "2026-12-12T15:55:45.694154+00:00",
+    "agent": "supervisor",
+    "status": "completed",
+    "message": "Created 3 tasks"
+  },
+  {
+    "timestamp": "2026-12-12T15:55:45.706500+00:00",
+    "agent": "dispatcher",
+    "status": "running",
+    "message": "T1: Analyze customer churn."
+  },
+  {
+    "timestamp": "2026-12-12T15:55:46.251985+00:00",
+    "agent": "analytics",
+    "status": "completed",
+    "message": "T1"
+  },
+  {
+    "timestamp": "2026-12-12T15:55:46.252587+00:00",
+    "agent": "dispatcher",
+    "status": "running",
+    "message": "T2: Identify the highest churn contract type."
+  },
+  {
+    "timestamp": "2026-12-12T15:55:52.164361+00:00",
+    "agent": "sql",
+    "status": "completed",
+    "message": "T2"
+  },
+  {
+    "timestamp": "2026-12-12T15:55:52.165552+00:00",
+    "agent": "dispatcher",
+    "status": "running",
+    "message": "T3: Find the company retention policy."
+  },
+  {
+    "timestamp": "2026-12-12T15:55:54.977459+00:00",
+    "agent": "research",
+    "status": "completed",
+    "message": "T3"
+  },
+  {
+    "timestamp": "2026-12-12T15:56:32.699773+00:00",
+    "agent": "reporting",
+    "status": "failed",
+    "message": "Report contains no inline evidence citations"
+  },
+  {
+    "timestamp": "2026-12-12T15:57:40.618117+00:00",
+    "agent": "reporting",
+    "status": "failed",
+    "message": "Report contains no inline evidence citations"
+  },
+  {
+    "timestamp": "2026-12-12T15:58:49.035971+00:00",
+    "agent": "reporting",
+    "status": "failed",
+    "message": "Report contains no inline evidence citations"
+  },
+  {
+    "timestamp": "2026-12-12T15:58:49.084703+00:00",
+    "agent": "workflow",
+    "status": "failed",
+    "message": "Workflow terminated safely"
+  }
+]

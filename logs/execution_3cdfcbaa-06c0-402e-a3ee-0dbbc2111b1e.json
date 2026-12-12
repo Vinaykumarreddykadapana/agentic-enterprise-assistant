@@ -1,0 +1,50 @@
+[
+  {
+    "timestamp": "2026-12-12T17:01:51.589426+00:00",
+    "agent": "supervisor",
+    "status": "completed",
+    "message": "Created 2 tasks"
+  },
+  {
+    "timestamp": "2026-12-12T17:01:51.596224+00:00",
+    "agent": "dispatcher",
+    "status": "running",
+    "message": "T1: Calculate the churn rate for every contract type and identify the highest-churn contract type."
+  },
+  {
+    "timestamp": "2026-12-12T17:01:51.874332+00:00",
+    "agent": "analytics",
+    "status": "completed",
+    "message": "T1"
+  },
+  {
+    "timestamp": "2026-12-12T17:01:51.874810+00:00",
+    "agent": "dispatcher",
+    "status": "running",
+    "message": "T2: Retrieve the company retention policy."
+  },
+  {
+    "timestamp": "2026-12-12T17:01:53.772787+00:00",
+    "agent": "research",
+    "status": "completed",
+    "message": "T2"
+  },
+  {
+    "timestamp": "2026-12-12T17:02:29.058266+00:00",
+    "agent": "reporting",
+    "status": "completed",
+    "message": "Report attempt 1"
+  },
+  {
+    "timestamp": "2026-12-12T17:03:20.587911+00:00",
+    "agent": "validation",
+    "status": "passed",
+    "message": "Report approved by automated checks"
+  },
+  {
+    "timestamp": "2026-12-12T17:03:20.644995+00:00",
+    "agent": "finalise",
+    "status": "completed",
+    "message": "Report exported for human review"
+  }
+]

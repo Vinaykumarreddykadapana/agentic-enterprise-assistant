@@ -1,3 +1,6 @@
+from langchain_core.runnables import RunnableLambda
+
+from agents import validation_agent
 from agents.validation_agent import ValidationAgent
 
 
@@ -101,3 +104,65 @@ def test_missing_citations():
     )
 
     assert issues
+
+
+def test_numbers_must_appear_in_evidence():
+
+    evidence = {
+        **get_evidence(),
+        "S1": {
+            "content": "Probability of 0.70 or higher. "
+                       "Three or more tickets. Up to 15 percent.",
+            "chunk_index": 9
+        }
+    }
+
+    validate = ValidationAgent().validate_numbers
+
+    assert validate({
+        "executive_summary": "1,000 customers, 25% churn [A1].",
+        "recommendations": [
+            "1. Review customers above 70% with 3 tickets.",
+            "2. Offer up to 15%."
+        ]
+    }, evidence) == []
+
+    assert len(validate({
+        "executive_summary": "Churn is 31.5% [A1].",
+        "key_findings": ["Discounts reach 9% [S1]."]
+    }, evidence)) == 2
+
+
+def review_with(monkeypatch, verdicts):
+
+    result = validation_agent.ValidationResult(reviews=[
+        {"claim": "c", "reasoning": "r", "verdict": verdict}
+        for verdict in verdicts
+    ])
+
+    class LLM:
+        def with_structured_output(self, _):
+            return RunnableLambda(lambda _: result)
+
+    monkeypatch.setattr(validation_agent, "get_llm", LLM)
+
+    return ValidationAgent().run({
+        "executive_summary": "Churn is 25% [A1].",
+        "citations": ["A1"]
+    }, get_evidence())
+
+
+def test_approval_follows_claim_verdicts(monkeypatch):
+
+    assert review_with(monkeypatch, ["acceptable"])["approved"]
+
+    rejected = review_with(
+        monkeypatch, ["acceptable", "invented_policy"]
+    )
+
+    assert not rejected["approved"]
+    assert len(rejected["unsupported_claims"]) == 1
+
+    # An empty review must not count as approval.
+
+    assert not review_with(monkeypatch, [])["approved"]
